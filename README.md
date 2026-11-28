@@ -127,11 +127,12 @@ A collection for stylized scenes. **Bivio** builds a vertical choice-based anima
 - paste or import JSON documents with up to 500 articles;
 - preview, edit text/image URL, and remove one or multiple articles;
 - assign each article to one or more blogs and categories;
-- refresh categories from `/wp-json/wp/v2/categories` on open and blog change;
+- refresh categories through the configured WordPress API on open and blog change;
 - map cross-blog categories using a configured LLM or local multilingual MiniLM;
 - adjustable cosine threshold, First/All selection and visible ranking/progress;
 - persistent queue, scheduling, pause, retry and removal;
-- encrypted local Application Password storage, media library and statistics.
+- multi-site connections for local or self-hosted WordPress via Application Password and for WordPress.com free sites via OAuth access token;
+- locally encrypted credentials, media library and statistics.
 
 ### 9. Reports
 

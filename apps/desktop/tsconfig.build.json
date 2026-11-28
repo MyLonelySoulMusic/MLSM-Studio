@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/project-schema"
+    },
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/audio-analysis"
+    },
+    {
+      "path": "../../packages/trajectory"
+    },
+    {
+      "path": "../../packages/export"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ const areaCopyKeys = {
   audio: { label: "audio", description: "audioDescription" }
 } as const;
 
-export type StudioAreaDestination = AnimationCategoryId | "autopost" | "stickman" | "reports" | "postit" | "streamer" | "documentation" | "videoFormat";
+export type StudioAreaDestination = AnimationCategoryId | "autopost" | "stickman" | "reports" | "postit" | "streamer" | "documentation" | "videoFormat" | "threeD";
 
 export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioAreaDestination) => void }) {
   const { language, theme, setLanguage, setTheme } = useUiPreferences(); const copy = uiCopy[language]; const setAnimationMode = useProjectStore((state) => state.setAnimationMode);
@@ -60,7 +60,7 @@ export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioArea
   }, [sortByUsage, tasks]);
   const enter = (categoryId: StudioAreaDestination) => {
     resetWorkspaceForAreaEntry();
-    if (categoryId === "autopost" || categoryId === "stickman" || categoryId === "reports" || categoryId === "postit" || categoryId === "streamer" || categoryId === "documentation" || categoryId === "videoFormat") { onEnterArea(categoryId); return; }
+    if (categoryId === "autopost" || categoryId === "stickman" || categoryId === "reports" || categoryId === "postit" || categoryId === "streamer" || categoryId === "documentation" || categoryId === "videoFormat" || categoryId === "threeD") { onEnterArea(categoryId); return; }
     const category = animationCategories.find((item) => item.id === categoryId) ?? animationCategories[0]!;
     const firstMode = getAnimationMode(category.groups[0]!.modeIds[0]!);
     setAnimationMode(firstMode.id, [...firstMode.defaultBaseObjectTypes]); onEnterArea(category.id);
@@ -137,6 +137,12 @@ export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioArea
         <button key="videoFormat" className="studio-area-card area-videoEditor" type="button" onClick={() => enter("videoFormat")}>
           <span className="studio-area-card__icon"><AreaIcon category="videoEditor" /></span><span className="studio-area-card__art" aria-hidden="true"><AreaArtwork category="videoEditor" /></span>
           <span className="studio-area-card__copy"><small>{formatText(language, "FORMAT · REACTION · GAMEPLAY")}</small><strong>Video Format Builder</strong><em>{formatText(language, "Crea format riutilizzabili. Alterna nuove clip e reazioni, con scene e fermi immagine automatici.")}</em></span><span className="studio-area-card__action">{copy.enterArea}<b>↗</b></span>
+        </button>,
+        <button key="threeD" className="studio-area-card area-three-d" type="button" onClick={() => enter("threeD")}>
+          <span className="studio-area-card__icon"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="m32 7 22 13v24L32 57 10 44V20L32 7Zm0 26 22-13M32 33 10 20m22 13v24"/></svg></span>
+          <span className="studio-area-card__art" aria-hidden="true"><svg viewBox="0 0 560 300"><g stroke="var(--accent-strong)" strokeWidth="3" strokeLinejoin="round"><path d="m278 32 142 62-16 114-126 61-126-61-16-114Z" fill="var(--accent-soft)"/><path d="m278 32 0 108 142-46M136 94l142 46 126 68M152 208l126-68v129M136 94l142 175M420 94 278 269M152 208h252" fill="none"/></g></svg></span>
+          <span className="studio-area-card__copy"><strong>3D Model</strong><em>{language === "it" ? "Genera e ottimizza modelli 3D da immagini, in locale." : "Generate and optimize 3D models from images, locally."}</em></span>
+          <span className="studio-area-card__action">{copy.enterArea}<b>↗</b></span>
         </button>,
         <button key="documentation" className="studio-area-card area-documentation" style={{ "--area-index": animationCategories.length + 5 } as CSSProperties} type="button" onClick={() => enter("documentation")}>
           <span className="studio-area-card__number">{String(animationCategories.length + 7).padStart(2, "0")}</span>

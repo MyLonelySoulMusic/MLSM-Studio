@@ -1,0 +1,136 @@
+{
+  "core": {
+    "repo": "microsoft/TRELLIS.2-4B",
+    "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+    "files": {
+      "ckpts/shape_dec_next_dc_f16c32_fp16.json": {
+        "size": 678,
+        "hash": "e46164e905de0e68328f5f4b1f128b8dac608d97"
+      },
+      "ckpts/shape_dec_next_dc_f16c32_fp16.safetensors": {
+        "size": 948490494,
+        "hash": "e3b718d3e43e4f8780e9a24ac6fff231811a67e3b058e336e10fe654c911d581"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.json": {
+        "size": 458,
+        "hash": "cfd8d761e89aad595e97ec0cfe4b8469c9053583"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors": {
+        "size": 2584574424,
+        "hash": "07cd0596f634c5adc1890023d16023afc5eed02fb84b22bb23aff5bf0030fbbd"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.json": {
+        "size": 458,
+        "hash": "6e39aacbf7bd43d16d3dad35c95d43c0b17d6a4f"
+      },
+      "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors": {
+        "size": 2584574424,
+        "hash": "ec5e0917ef9b7e25ad51dffc7d19687a42019871f94239f2fa7f86264c55b70f"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.json": {
+        "size": 458,
+        "hash": "d949ce887c62645f6a927ee66bba2a0df56e383e"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors": {
+        "size": 2584672728,
+        "hash": "580401269059a339b8318ab9ced459a13ba63391721c83a6c383198c29e77686"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.json": {
+        "size": 458,
+        "hash": "b260bbc6cce80ccd7b61e32a40474225522b2043"
+      },
+      "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors": {
+        "size": 2584672728,
+        "hash": "8371aa1c5d13be79dcd5ddfd2cf3835e902e204dc34427169a1c702828e1a94d"
+      },
+      "ckpts/ss_flow_img_dit_1_3B_64_bf16.json": {
+        "size": 467,
+        "hash": "f71c87cda44a9a940fa3a2d250a0944d606d2245"
+      },
+      "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors": {
+        "size": 2584426920,
+        "hash": "ca01377c485bec418076d38ee80166d32dc776d744f2553b835cba1e97a7abf6"
+      },
+      "ckpts/tex_dec_next_dc_f16c32_fp16.json": {
+        "size": 705,
+        "hash": "e17107bef522e2aded7b3bc22ef421b57e16e779"
+      },
+      "ckpts/tex_dec_next_dc_f16c32_fp16.safetensors": {
+        "size": 948458812,
+        "hash": "97ea69addea2ecd9312910f5f548234665eef51c088386180b7cd5b258645e3c"
+      },
+      "pipeline.json": {
+        "size": 4186,
+        "hash": "f5ec14c7f71b3d7f2cb0221c5f568a6871dc5e90"
+      }
+    }
+  },
+  "sparse": {
+    "repo": "microsoft/TRELLIS-image-large",
+    "revision": "25e0d31ffbebe4b5a97464dd851910efc3002d96",
+    "files": {
+      "ckpts/ss_dec_conv3d_16l8_fp16.json": {
+        "size": 245,
+        "hash": "9f3affaf13ab29fe48105229da9fab72ea8de716"
+      },
+      "ckpts/ss_dec_conv3d_16l8_fp16.safetensors": {
+        "size": 147591972,
+        "hash": "1c76d4a40519aa2d711cc263a8404105231ac26db31d946bed48b84fee79009a"
+      }
+    }
+  },
+  "dino": {
+    "repo": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+    "revision": "ea8dc2863c51be0a264bab82070e3e8836b02d51",
+    "files": {
+      "config.json": {
+        "size": 745,
+        "hash": "ab2a8b183fd4fd5213e9898a7f499c7c857b1a86"
+      },
+      "model.safetensors": {
+        "size": 1212559808,
+        "hash": "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179"
+      },
+      "preprocessor_config.json": {
+        "size": 585,
+        "hash": "0126173c1ab7b75bbd9102e37de8a56ffe0a012b"
+      }
+    }
+  },
+  "rmbg": {
+    "repo": "briaai/RMBG-2.0",
+    "revision": "6a88d6a65119856a743be87ec1e6bee6f08e1f93",
+    "files": {
+      "config.json": {
+        "size": 405,
+        "hash": "06d8fa9d7f2f4c6f1cf0dc6e7bfd194153176a42"
+      },
+      "model.safetensors": {
+        "size": 884878856,
+        "hash": "566ed80c3d95f87ada6864d4cbe2290a1c5eb1c7bb0b123e984f60f76b02c3a7"
+      },
+      "preprocessor_config.json": {
+        "size": 391,
+        "hash": "825398cfd94a348babce456f2bcc8422c9bebb93"
+      },
+      "BiRefNet_config.py": {
+        "size": 298,
+        "hash": "37c8ac58bec2f52dac34204978a7b61b69e3da76"
+      },
+      "birefnet.py": {
+        "size": 91403,
+        "hash": "6d56778af0737ad21a8a877f79e534f848589f05"
+      }
+    }
+  },
+  "tripo": {
+    "repo": "stabilityai/TripoSR",
+    "revision": "5b521936b01fbe1890f6f9baed0254ab6351c04a",
+    "files": {
+      "model.ckpt": {
+        "size": 1677246742,
+        "hash": "429e2c6b22a0923967459de24d67f05962b235f79cde6b032aa7ed2ffcd970ee"
+      }
+    }
+  }
+}

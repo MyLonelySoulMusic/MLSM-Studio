@@ -2,7 +2,7 @@ import { DiscordLink } from "../components/DiscordLink";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { parseArticleDocument } from "./media.mjs";
 import { api } from "./api";
-import type { AppState, ArticleInput, BlogConnection, LibraryMedia, QueueItem, QueueStatus, RecognizedMedia } from "./types";
+import type { AppState, ArticleInput, BlogConnection, BlogProvider, BlogSettingsInput, LibraryMedia, QueueItem, QueueStatus, RecognizedMedia } from "./types";
 import { getAutoPostAiStatus, mapAutoPostCategories, type AutoPostAiStatus } from "./category-ai";
 import { CATEGORY_VECTOR_MODEL_LABEL, CATEGORY_VECTOR_THRESHOLD, mapAutoPostCategoriesWithVectorDb, readCategoryAssociationMode, readCategorySelectionMode, readCategoryVectorThreshold, writeCategoryAssociationMode, writeCategorySelectionMode, writeCategoryVectorThreshold, type CategoryAssociationMode, type CategorySelectionMode } from "./category-vector";
 import { useUiPreferences } from "../services/ui-preferences";
@@ -62,7 +62,7 @@ const copy = {
     statsTitle: "Distribuzione dei brani", statsIntro: "Ogni link viene contato quando il relativo articolo viene inviato correttamente a WordPress.", uses: "pubblicazioni", noStats: "Nessun brano pubblicato al momento.", activity: "Attività recente", clear: "Svuota attività",
     wpTitle: "Gestisci i blog WordPress", wpIntro: "Aggiungi tutti i blog che vuoi usare. Credenziali, categorie e destinazioni di pubblicazione restano separate per ogni sito.", site: "URL sito", user: "Username", password: "Application Password", passwordHint: "Lascia vuoto per mantenere quella salvata", status: "Stato nuovi post", public: "Pubblica", draft: "Bozza", save: "Salva blog", test: "Verifica connessione", connected: "Connesso", localData: "Dati locali", loading: "Caricamento…",
     guideTitle: "Dove trovare i dati", guideIntro: "Servono tre informazioni. Non devi installare plugin se il sito usa WordPress 5.6 o successivo.", guideSite: "Apri il blog e copia soltanto l’indirizzo principale, per esempio https://miosito.it. Non aggiungere /wp-admin o /wp-json.", guideUser: "In WordPress apri Utenti → Profilo. Usa il nome utente dell’account, non il nome pubblico o l’email.", guidePassword: "Sempre in Utenti → Profilo, cerca Password per le applicazioni, scrivi “MLSM AutoPost”, premi Aggiungi nuova e copia la password mostrata una sola volta.", guidePermissions: "L’account deve poter creare e pubblicare articoli: ruolo Autore, Editore o Amministratore.", openProfile: "Apri il profilo WordPress", guideMissing: "Se Password per le applicazioni non compare, controlla HTTPS, WordPress 5.6+ e che un plugin di sicurezza non l’abbia disattivata.", notLoginPassword: "Non inserire la normale password con cui accedi a WordPress.",
-    notConfigured: "WordPress non configurato", formatTitle: "Formato degli articoli", formatDescription: "Due articoli programmati su WordPress a due ore di distanza. Sostituisci testi e date prima di importare: la frequenza della coda regola soltanto l’invio da Studio.", spotifyTypes: "Spotify: brano o playlist", youtubeTypes: "YouTube: video o playlist", responsiveLayout: "Carosello responsive automatico", imported: "articoli aggiunti alla coda", noEmbed: "Musica assegnata alla pubblicazione", queueIntro: "La posizione, i tentativi e l’esito di ogni articolo sono salvati sul disco.", totalArticles: "articoli totali", uniqueMedia: "Media unici", publishedEmbeds: "Embed pubblicati", credentialTitle: "Credenziale locale cifrata", credentialText: "La Application Password non viene mai restituita al browser dopo il salvataggio. Il servizio locale la usa soltanto per comunicare con il dominio WordPress configurato.", close: "Chiudi", permissions: "Permessi", invalidJson: "Seleziona un file .json", libraryTitle: "Libreria musicale", libraryIntro: "Salva link Spotify e YouTube. Il tipo viene riconosciuto automaticamente e la priorità determina il peso nell’estrazione.", mediaUrl: "Link Spotify o YouTube", priority: "Priorità", addMedia: "Aggiungi alla libreria", tracksPerPost: "Brani per articolo", playlistEvery: "Playlist ogni quanti brani", saveLibrary: "Salva regole", emptyLibrary: "La libreria è vuota. Aggiungi il primo brano o una playlist.", removeMedia: "Rimuovi", librarySaved: "Libreria aggiornata.", trackCounter: "brani dall’ultima playlist", transferTitle: "Backup della libreria", transferIntro: "Esporta brani, playlist, priorità e regole oppure importa un backup JSON.", exportLibrary: "Esporta libreria", importLibrary: "Importa libreria", importMode: "Modalità di importazione", appendMode: "Aggiungi alle voci esistenti", replaceMode: "Sovrascrivi tutta la libreria", chooseLibraryFile: "Scegli backup JSON", duplicatesIgnored: "duplicati ignorati",
+    notConfigured: "WordPress non configurato", formatTitle: "Formato degli articoli", formatDescription: "Due articoli programmati su WordPress a due ore di distanza. Sostituisci testi e date prima di importare: la frequenza della coda regola soltanto l’invio da Studio.", spotifyTypes: "Spotify: brano o playlist", youtubeTypes: "YouTube: video o playlist", responsiveLayout: "Carosello responsive automatico", imported: "articoli aggiunti alla coda", noEmbed: "Musica assegnata alla pubblicazione", queueIntro: "La posizione, i tentativi e l’esito di ogni articolo sono salvati sul disco.", totalArticles: "articoli totali", uniqueMedia: "Media unici", publishedEmbeds: "Embed pubblicati", credentialTitle: "Credenziale locale cifrata", close: "Chiudi", permissions: "Permessi", invalidJson: "Seleziona un file .json", libraryTitle: "Libreria musicale", libraryIntro: "Salva link Spotify e YouTube. Il tipo viene riconosciuto automaticamente e la priorità determina il peso nell’estrazione.", mediaUrl: "Link Spotify o YouTube", priority: "Priorità", addMedia: "Aggiungi alla libreria", tracksPerPost: "Brani per articolo", playlistEvery: "Playlist ogni quanti brani", saveLibrary: "Salva regole", emptyLibrary: "La libreria è vuota. Aggiungi il primo brano o una playlist.", removeMedia: "Rimuovi", librarySaved: "Libreria aggiornata.", trackCounter: "brani dall’ultima playlist", transferTitle: "Backup della libreria", transferIntro: "Esporta brani, playlist, priorità e regole oppure importa un backup JSON.", exportLibrary: "Esporta libreria", importLibrary: "Importa libreria", importMode: "Modalità di importazione", appendMode: "Aggiungi alle voci esistenti", replaceMode: "Sovrascrivi tutta la libreria", chooseLibraryFile: "Scegli backup JSON", duplicatesIgnored: "duplicati ignorati",
   },
   en: {
     import: "Import articles", queue: "Queue", library: "Library", stats: "Statistics", settings: "WordPress", language: "Language", day: "Day", night: "Night",
@@ -73,9 +73,49 @@ const copy = {
     statsTitle: "Track distribution", statsIntro: "A link is counted after its article has been successfully sent to WordPress.", uses: "publications", noStats: "No tracks published yet.", activity: "Recent activity", clear: "Clear activity",
     wpTitle: "Manage WordPress blogs", wpIntro: "Add every blog you want to use. Credentials, categories and publishing targets remain separate for each site.", site: "Site URL", user: "Username", password: "Application Password", passwordHint: "Leave blank to keep the saved password", status: "New post status", public: "Publish", draft: "Draft", save: "Save blog", test: "Test connection", connected: "Connected", localData: "Local data", loading: "Loading…",
     guideTitle: "Where to find the details", guideIntro: "You need three pieces of information. No plugin is required on WordPress 5.6 or later.", guideSite: "Open the blog and copy its main address, for example https://example.com. Do not append /wp-admin or /wp-json.", guideUser: "In WordPress, open Users → Profile. Use the account username, not its public display name or email address.", guidePassword: "Still in Users → Profile, find Application Passwords, enter “MLSM AutoPost”, select Add New and copy the password shown once.", guidePermissions: "The account must be allowed to create and publish posts: Author, Editor or Administrator.", openProfile: "Open WordPress profile", guideMissing: "If Application Passwords is missing, check HTTPS, WordPress 5.6+ and whether a security plugin has disabled it.", notLoginPassword: "Do not enter your normal WordPress login password.",
-    notConfigured: "WordPress not configured", formatTitle: "Article format", formatDescription: "Two articles scheduled on WordPress two hours apart. Replace the text and dates before importing: the queue interval only controls sending from Studio.", spotifyTypes: "Spotify: track or playlist", youtubeTypes: "YouTube: video or playlist", responsiveLayout: "Automatic responsive carousel", imported: "articles added to the queue", noEmbed: "Music assigned on publication", queueIntro: "The position, attempts and outcome of every article are stored on disk.", totalArticles: "total articles", uniqueMedia: "Unique media", publishedEmbeds: "Published embeds", credentialTitle: "Encrypted local credential", credentialText: "The Application Password is never returned to the browser after saving. The local service uses it only to contact the configured WordPress domain.", close: "Close", permissions: "Permissions", invalidJson: "Choose a .json file", libraryTitle: "Music library", libraryIntro: "Save Spotify and YouTube links. Their type is recognized automatically and priority controls their draw weight.", mediaUrl: "Spotify or YouTube link", priority: "Priority", addMedia: "Add to library", tracksPerPost: "Tracks per article", playlistEvery: "Playlist every how many tracks", saveLibrary: "Save rules", emptyLibrary: "The library is empty. Add your first track or playlist.", removeMedia: "Remove", librarySaved: "Library updated.", trackCounter: "tracks since the last playlist", transferTitle: "Library backup", transferIntro: "Export tracks, playlists, priorities and rules, or import a JSON backup.", exportLibrary: "Export library", importLibrary: "Import library", importMode: "Import mode", appendMode: "Append to existing items", replaceMode: "Replace the entire library", chooseLibraryFile: "Choose backup JSON", duplicatesIgnored: "duplicates ignored",
+    notConfigured: "WordPress not configured", formatTitle: "Article format", formatDescription: "Two articles scheduled on WordPress two hours apart. Replace the text and dates before importing: the queue interval only controls sending from Studio.", spotifyTypes: "Spotify: track or playlist", youtubeTypes: "YouTube: video or playlist", responsiveLayout: "Automatic responsive carousel", imported: "articles added to the queue", noEmbed: "Music assigned on publication", queueIntro: "The position, attempts and outcome of every article are stored on disk.", totalArticles: "total articles", uniqueMedia: "Unique media", publishedEmbeds: "Published embeds", credentialTitle: "Encrypted local credential", close: "Close", permissions: "Permissions", invalidJson: "Choose a .json file", libraryTitle: "Music library", libraryIntro: "Save Spotify and YouTube links. Their type is recognized automatically and priority controls their draw weight.", mediaUrl: "Spotify or YouTube link", priority: "Priority", addMedia: "Add to library", tracksPerPost: "Tracks per article", playlistEvery: "Playlist every how many tracks", saveLibrary: "Save rules", emptyLibrary: "The library is empty. Add your first track or playlist.", removeMedia: "Remove", librarySaved: "Library updated.", trackCounter: "tracks since the last playlist", transferTitle: "Library backup", transferIntro: "Export tracks, playlists, priorities and rules, or import a JSON backup.", exportLibrary: "Export library", importLibrary: "Import library", importMode: "Import mode", appendMode: "Append to existing items", replaceMode: "Replace the entire library", chooseLibraryFile: "Choose backup JSON", duplicatesIgnored: "duplicates ignored",
   },
 } as const;
+
+const blogCopy = {
+  it: {
+    siteType: "Tipo di sito",
+    "self-hosted": "WordPress locale o self-hosted",
+    "wordpress-com": "WordPress.com (piano gratuito)",
+    accessToken: "Access token OAuth",
+    tokenHint: "Lascia vuoto per mantenere il token salvato",
+    cloudSite: "URL del blog, ID sito o endpoint API",
+    cloudSiteGuide: "Usa l’ID numerico del sito, l’endpoint API che termina in /posts o l’indirizzo pubblico del blog. Per trovare l’ID, esegui /me/sites nella console API (WP.COM API v1.1).",
+    cloudTokenGuide: "Registra un’app su WordPress.com e autorizzala sul blog con un account che può pubblicare. Incolla il valore access_token ottenuto dal flusso OAuth.",
+    cloudPasswordGuide: "Per un sito tuo, puoi anche scambiare una Application Password dell’account con un token seguendo la guida OAuth.",
+    accountSites: "I miei siti su WordPress.com",
+    apiConsole: "Console API di WordPress.com",
+    applicationPasswordDocs: "Guida alle Application Password",
+    accountApps: "Le mie applicazioni (Client ID e Client Secret)",
+    oauthDocs: "Guida OAuth di WordPress.com",
+    encrypted: "Le credenziali dei blog sono cifrate sul disco. Puoi visualizzarle o copiarle dalla scheda del blog.",
+  },
+  en: {
+    siteType: "Site type",
+    "self-hosted": "Local or self-hosted WordPress",
+    "wordpress-com": "WordPress.com (free plan)",
+    accessToken: "OAuth access token",
+    tokenHint: "Leave blank to keep the saved token",
+    cloudSite: "Blog URL, site ID or API endpoint",
+    cloudSiteGuide: "Use the numeric site ID, the API endpoint ending in /posts, or the public blog address. To find the ID, run /me/sites in the API console (WP.COM API v1.1).",
+    cloudTokenGuide: "Register an app on WordPress.com and authorize it for the blog with an account that can publish. Paste the access_token value returned by the OAuth flow.",
+    cloudPasswordGuide: "For your own site, you can also exchange an account Application Password for a token using the OAuth guide.",
+    accountSites: "My WordPress.com sites",
+    apiConsole: "WordPress.com API console",
+    applicationPasswordDocs: "Application Password guide",
+    accountApps: "My applications (Client ID and Client Secret)",
+    oauthDocs: "WordPress.com OAuth guide",
+    encrypted: "Blog credentials are encrypted on disk. You can reveal or copy them from the blog card.",
+  },
+} as const;
+
+const blogProviders: BlogProvider[] = ["self-hosted", "wordpress-com"];
+const hasBlogCredential = (blog?: BlogConnection) => Boolean(blog?.provider === "wordpress-com" ? blog.hasAccessToken : blog?.hasPassword);
 
 const statusLabel = (status: QueueStatus, language: Language) => ({ scheduled: language === "it" ? "Programmato su WordPress" : "Scheduled on WordPress", queued: copy[language].queued, publishing: copy[language].publishing, published: copy[language].published, failed: copy[language].failed })[status];
 const formatDate = (value: string | null, language: Language) => value ? new Intl.DateTimeFormat(language === "it" ? "it-IT" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
@@ -124,11 +164,14 @@ function ArticleCover({ article }: { article: ArticleInput }) {
 function Empty({ children }: { children: string }) { return <div className="autopost-empty"><span>◇</span><p>{children}</p></div>; }
 
 function profileUrl(value: string) {
-  try { const url = new URL(value); return `${url.origin}${url.pathname.replace(/\/$/, "")}/wp-admin/profile.php`; }
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? `${url.origin}${url.pathname.replace(/\/$/, "")}/wp-admin/profile.php` : "";
+  }
   catch { return ""; }
 }
 
-const emptyBlogForm = () => ({ id: "", name: "", siteUrl: "", username: "", password: "", defaultStatus: "publish" as "publish" | "draft" });
+const emptyBlogForm = (): BlogSettingsInput => ({ id: "", name: "", provider: "self-hosted", siteUrl: "", username: "", password: "", accessToken: "", defaultStatus: "publish" });
 
 function documentWithArticles(document: unknown, articles: ArticleInput[]): unknown {
   if (Array.isArray(document)) return articles;
@@ -428,7 +471,12 @@ export function AutoPostApp({ onHome }: { onHome: () => void }) {
     }
   };
   const queued = state?.summary.queued || 0;
-  const canPublish = Boolean(state?.blogs.length && state.queue.filter((item) => item.status === "queued").every((item) => item.blogIds.every((id) => state.blogs.find((blog) => blog.id === id)?.hasPassword)));
+  const canPublish = Boolean(state?.blogs.length && state.queue.filter((item) => item.status === "queued").every((item) => item.blogIds.every((id) => hasBlogCredential(state.blogs.find((blog) => blog.id === id)))));
+  const cloudBlog = blogForm.provider === "wordpress-com";
+  const blogLabels = blogCopy[language];
+  const editingBlog = state?.blogs.find((blog) => blog.id === blogForm.id);
+  const hasSavedToken = Boolean(editingBlog?.hasAccessToken);
+  const blogFormReady = Boolean(blogForm.siteUrl.trim() && (cloudBlog ? blogForm.accessToken.trim() || hasSavedToken : blogForm.username.trim()));
   const nextSeconds = state?.schedule.nextRunAt ? Math.max(0, Math.ceil((Date.parse(state.schedule.nextRunAt) - now) / 1000)) : null;
   const nextLabel = nextSeconds === null ? "—" : nextSeconds < 60 ? `${nextSeconds}s` : `${Math.floor(nextSeconds / 60)}m ${nextSeconds % 60}s`;
   const stats = useMemo(() => Object.values(state?.stats || {}).sort((a, b) => b.publishCount - a.publishCount), [state]);
@@ -439,7 +487,7 @@ export function AutoPostApp({ onHome }: { onHome: () => void }) {
     <header className="autopost-topbar">
       <Brand />
       <button className="autopost-home" type="button" onClick={onHome} aria-label={language === "it" ? "Torna alle aree" : "Back to areas"}><span aria-hidden="true">⌂</span>{language === "it" ? "Aree" : "Areas"}</button>
-      <div className="autopost-topbar-status"><i className={state?.blogs.some((blog) => blog.hasPassword) ? "autopost-is-online" : ""} /><span>{state?.blogs.length ? `${state.blogs.length} ${state.blogs.length === 1 ? "blog" : "blog"} WordPress` : t.notConfigured}</span></div>
+      <div className="autopost-topbar-status"><i className={state?.blogs.some(hasBlogCredential) ? "autopost-is-online" : ""} /><span>{state?.blogs.length ? `${state.blogs.length} blog WordPress` : t.notConfigured}</span></div>
       <div className="autopost-topbar-controls"><DiscordLink className="autopost-discord-link" /><label><span>{t.language}</span><select aria-label={t.language} value={language} onChange={(event) => setLanguage(event.target.value as Language)}><option value="it">IT</option><option value="en">EN</option></select></label><button onClick={() => setTheme(theme === "day" ? "night" : "day")} aria-label={theme === "day" ? t.night : t.day}>{theme === "day" ? "☼" : "◐"}<span>{theme === "day" ? t.day : t.night}</span></button></div>
     </header>
     <aside className="autopost-sidebar">
@@ -450,7 +498,7 @@ export function AutoPostApp({ onHome }: { onHome: () => void }) {
       {tab === "import" && <section className="autopost-page autopost-import-page">
         <div className="autopost-hero"><span>{t.eyebrow}</span><h1>{t.title}</h1><p>{t.intro}</p></div>
         {state?.blogs.length ? <article className="autopost-home-categories">
-          <div><span className="autopost-library-kicker">WORDPRESS TAXONOMY</span><h2>{language === "it" ? "Categorie del blog" : "Blog categories"}</h2><p>{language === "it" ? "Le categorie vengono lette direttamente dall’endpoint /wp-json/wp/v2/categories del blog selezionato." : "Categories are read directly from the selected blog’s /wp-json/wp/v2/categories endpoint."}</p></div>
+          <div><span className="autopost-library-kicker">WORDPRESS TAXONOMY</span><h2>{language === "it" ? "Categorie del blog" : "Blog categories"}</h2><p>{language === "it" ? "Le categorie vengono lette tramite l’API WordPress del blog selezionato." : "Categories are read from the selected blog through the WordPress API."}</p></div>
           <div className="autopost-home-category-actions">
             <label>Blog<select value={categoryBlogId} disabled={categoriesSyncing} onChange={(event) => { const blogId = event.target.value; setCategoryBlogId(blogId); void refreshCategoryBlog(blogId); }}>{state.blogs.map((blog) => <option key={blog.id} value={blog.id}>{blog.name}</option>)}</select></label>
             <button disabled={Boolean(busy) || categoriesSyncing || !categoryBlog} onClick={() => categoryBlog && void refreshCategoryBlog(categoryBlog.id)}>{categoriesSyncing ? (language === "it" ? "Sincronizzo…" : "Syncing…") : (language === "it" ? "Aggiorna" : "Refresh")}</button>
@@ -513,17 +561,32 @@ export function AutoPostApp({ onHome }: { onHome: () => void }) {
       {tab === "stats" && <section className="autopost-page autopost-stats-page"><div className="autopost-page-heading"><div><span>03 / ANALYTICS</span><h1>{t.statsTitle}</h1><p>{t.statsIntro}</p></div><div className="autopost-metrics"><div><strong>{stats.length}</strong><span>{t.uniqueMedia}</span></div><div><strong>{stats.reduce((sum, item) => sum + item.publishCount, 0)}</strong><span>{t.publishedEmbeds}</span></div></div></div>{stats.length ? <div className="autopost-stats-grid">{stats.map((item) => <article key={`${item.provider}-${item.kind}-${item.id}`}>{item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" /> : <div className={`autopost-media-art autopost-is-${item.provider}`}>{item.provider === "youtube" ? "▶" : "●"}</div>}<div><MediaBadge media={item} language={language} /><h2>{item.title}</h2><a href={item.canonicalUrl} target="_blank" rel="noreferrer">{item.canonicalUrl}</a><footer><strong>{item.publishCount}</strong><span>{t.uses}<br />{formatDate(item.lastPublishedAt, language)}</span></footer></div></article>)}</div> : <Empty>{t.noStats}</Empty>}<section className="autopost-activity"><header><h2>{t.activity}</h2><button disabled={!state?.history.length} onClick={() => void run("history", async () => setState(await api.clearHistory()))}>{t.clear}</button></header>{state?.history.slice(0, 20).map((item) => <div key={item.id}><i className={`autopost-is-${item.kind}`} /><span>{item.detail}</span><time>{formatDate(item.at, language)}</time></div>)}</section></section>}
       {tab === "settings" && <section className="autopost-page autopost-settings-page">
         <div className="autopost-page-heading"><div><span>04 / CONNECTION</span><h1>{t.wpTitle}</h1><p>{t.wpIntro}</p></div><button onClick={() => setBlogForm(emptyBlogForm())}>{language === "it" ? "+ Nuovo blog" : "+ New blog"}</button></div>
-        <article className="autopost-connection-guide"><header><span>?</span><div><h2>{t.guideTitle}</h2><p>{t.guideIntro}</p></div></header><ol><li><b>01</b><div><strong>{t.site}</strong><p>{t.guideSite}</p></div></li><li><b>02</b><div><strong>{t.user}</strong><p>{t.guideUser}</p></div></li><li><b>03</b><div><strong>{t.password}</strong><p>{t.guidePassword}</p><em>{t.notLoginPassword}</em></div></li><li><b>04</b><div><strong>{t.permissions}</strong><p>{t.guidePermissions}</p></div></li></ol><footer><p>{t.guideMissing}</p>{profileUrl(blogForm.siteUrl) && <a href={profileUrl(blogForm.siteUrl)} target="_blank" rel="noreferrer">{t.openProfile} ↗</a>}</footer></article>
+        <fieldset className="autopost-blog-providers" disabled={Boolean(busy)}>
+          <legend>{blogLabels.siteType}</legend>
+          {blogProviders.map((provider) => <label key={provider}>
+            <input type="radio" name="autopost-blog-provider" value={provider} checked={blogForm.provider === provider} onChange={() => setBlogForm({ ...blogForm, provider, username: editingBlog?.username ?? "", password: "", accessToken: "" })} />
+            {blogLabels[provider]}
+          </label>)}
+        </fieldset>
         <article className="autopost-settings-card"><div className="autopost-wordpress-mark">W</div><div className="autopost-settings-form">
           <label>{language === "it" ? "Nome blog (opzionale)" : "Blog name (optional)"}<input placeholder={language === "it" ? "Es. Blog principale" : "E.g. Main blog"} value={blogForm.name} onChange={(event) => setBlogForm({ ...blogForm, name: event.target.value })} /></label>
-          <label>{t.site}<input type="url" placeholder="https://example.com" value={blogForm.siteUrl} onChange={(event) => setBlogForm({ ...blogForm, siteUrl: event.target.value })} /></label>
-          <label>{t.user}<input value={blogForm.username} onChange={(event) => setBlogForm({ ...blogForm, username: event.target.value })} /></label>
-          <label>{t.password}<input type="password" value={blogForm.password} placeholder={blogForm.id ? t.passwordHint : "xxxx xxxx xxxx xxxx xxxx xxxx"} onChange={(event) => setBlogForm({ ...blogForm, password: event.target.value })} /></label>
+          <label>{cloudBlog ? blogLabels.cloudSite : t.site}<input type={cloudBlog ? "text" : "url"} autoCapitalize="none" spellCheck={false} placeholder={cloudBlog ? "https://example.wordpress.com" : "https://example.com"} value={blogForm.siteUrl} onChange={(event) => setBlogForm({ ...blogForm, siteUrl: event.target.value })} /></label>
+          {cloudBlog ? <label>{blogLabels.accessToken}<input type="password" autoComplete="off" spellCheck={false} value={blogForm.accessToken} placeholder={hasSavedToken ? blogLabels.tokenHint : undefined} onChange={(event) => setBlogForm({ ...blogForm, accessToken: event.target.value })} /></label> : <>
+            <label>{t.user}<input value={blogForm.username} onChange={(event) => setBlogForm({ ...blogForm, username: event.target.value })} /></label>
+            <label>{t.password}<input type="password" value={blogForm.password} placeholder={editingBlog?.hasPassword ? t.passwordHint : "xxxx xxxx xxxx xxxx xxxx xxxx"} onChange={(event) => setBlogForm({ ...blogForm, password: event.target.value })} /></label>
+          </>}
           <label>{t.status}<select value={blogForm.defaultStatus} onChange={(event) => setBlogForm({ ...blogForm, defaultStatus: event.target.value as "publish" | "draft" })}><option value="publish">{t.public}</option><option value="draft">{t.draft}</option></select></label>
-          <div className="autopost-settings-actions"><button disabled={Boolean(busy) || !blogForm.siteUrl || !blogForm.username} onClick={() => void run("blog-test", async () => { const result = await api.testBlog(blogForm); setNotice({ kind: "ok", text: `${t.connected}: ${result.name} · ${result.latencyMs} ms` }); })}>{t.test}</button>{blogForm.id && <button onClick={() => setBlogForm(emptyBlogForm())}>{language === "it" ? "Annulla" : "Cancel"}</button>}<button className="autopost-primary" disabled={Boolean(busy) || !blogForm.siteUrl || !blogForm.username} onClick={() => void run("blog-save", async () => { const next = await api.saveBlog(blogForm); setState(next); setBlogForm(emptyBlogForm()); setNotice({ kind: "ok", text: language === "it" ? "Blog e credenziali salvati." : "Blog and credentials saved." }); })}>{t.save}</button></div>
+          <div className="autopost-settings-actions"><button disabled={Boolean(busy) || !blogFormReady} onClick={() => void run("blog-test", async () => { const result = await api.testBlog(blogForm); setNotice({ kind: "ok", text: `${t.connected}: ${result.name} · ${result.latencyMs} ms` }); })}>{t.test}</button>{blogForm.id && <button onClick={() => setBlogForm(emptyBlogForm())}>{language === "it" ? "Annulla" : "Cancel"}</button>}<button className="autopost-primary" disabled={Boolean(busy) || !blogFormReady} onClick={() => void run("blog-save", async () => { const next = await api.saveBlog(blogForm); setState(next); setBlogForm(emptyBlogForm()); setNotice({ kind: "ok", text: language === "it" ? "Blog e credenziali salvati." : "Blog and credentials saved." }); })}>{t.save}</button></div>
         </div></article>
-        <section className="autopost-blog-list"><header><div><span className="autopost-library-kicker">MULTI-SITE</span><h2>{language === "it" ? "Blog configurati" : "Configured blogs"}</h2></div><strong>{state?.blogs.length || 0}</strong></header>{state?.blogs.length ? state.blogs.map((blog) => <BlogCard key={blog.id} blog={blog} language={language} busy={Boolean(busy)} onEdit={() => setBlogForm({ id: blog.id, name: blog.name, siteUrl: blog.siteUrl, username: blog.username, password: "", defaultStatus: blog.defaultStatus })} onRefresh={() => void run(`categories-${blog.id}`, async () => { const next = await api.refreshBlogCategories(blog.id); setState(next); setNotice({ kind: "ok", text: language === "it" ? `Categorie di ${blog.name} aggiornate.` : `${blog.name} categories updated.` }); })} onCopy={() => void copyBlogCategories(blog)} onRemove={() => void run(`remove-${blog.id}`, async () => { setState(await api.removeBlog(blog.id)); if (blogForm.id === blog.id) setBlogForm(emptyBlogForm()); })} />) : <Empty>{language === "it" ? "Nessun blog configurato." : "No blog configured."}</Empty>}</section>
-        <div className="autopost-security-note"><svg viewBox="0 0 24 24"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5Z" /></svg><div><strong>{t.credentialTitle}</strong><p>{t.credentialText}</p><small>{t.localData}: {state?.dataDirectory || "—"}</small></div></div>
+        {cloudBlog ? <article className="autopost-connection-guide">
+          <header><span>?</span><div><h2>{t.guideTitle}</h2></div></header>
+          <ol className="autopost-cloud-guide">
+            <li><div><strong>{blogLabels.cloudSite}</strong><p>{blogLabels.cloudSiteGuide}</p><a href="https://my.wordpress.com/" target="_blank" rel="noreferrer">{blogLabels.accountSites} ↗</a><a href="https://developer.wordpress.com/docs/api/console/" target="_blank" rel="noreferrer">{blogLabels.apiConsole} ↗</a></div></li>
+            <li><div><strong>{blogLabels.accessToken}</strong><p>{blogLabels.cloudTokenGuide}</p><p>{blogLabels.cloudPasswordGuide}</p><a href="https://developer.wordpress.com/apps/" target="_blank" rel="noreferrer">{blogLabels.accountApps} ↗</a><a href="https://developer.wordpress.com/docs/api/oauth2/" target="_blank" rel="noreferrer">{blogLabels.oauthDocs} ↗</a></div></li>
+          </ol>
+        </article> : <article className="autopost-connection-guide"><header><span>?</span><div><h2>{t.guideTitle}</h2><p>{t.guideIntro}</p></div></header><ol><li><b>01</b><div><strong>{t.site}</strong><p>{t.guideSite}</p></div></li><li><b>02</b><div><strong>{t.user}</strong><p>{t.guideUser}</p></div></li><li><b>03</b><div><strong>{t.password}</strong><p>{t.guidePassword}</p><em>{t.notLoginPassword}</em></div></li><li><b>04</b><div><strong>{t.permissions}</strong><p>{t.guidePermissions}</p></div></li></ol><footer><p>{t.guideMissing}</p>{profileUrl(blogForm.siteUrl) && <a href={profileUrl(blogForm.siteUrl)} target="_blank" rel="noreferrer">{t.openProfile} ↗</a>}<a href="https://developer.wordpress.org/advanced-administration/security/application-passwords/" target="_blank" rel="noreferrer">{blogLabels.applicationPasswordDocs} ↗</a></footer></article>}
+        <section className="autopost-blog-list"><header><div><span className="autopost-library-kicker">MULTI-SITE</span><h2>{language === "it" ? "Blog configurati" : "Configured blogs"}</h2></div><strong>{state?.blogs.length || 0}</strong></header>{state?.blogs.length ? state.blogs.map((blog) => <BlogCard key={`${blog.id}-${blog.provider ?? "self-hosted"}`} blog={blog} language={language} busy={Boolean(busy)} onEdit={() => setBlogForm({ ...emptyBlogForm(), id: blog.id, name: blog.name, provider: blog.provider ?? "self-hosted", siteUrl: blog.siteUrl, username: blog.username, defaultStatus: blog.defaultStatus })} onRefresh={() => void run(`categories-${blog.id}`, async () => { const next = await api.refreshBlogCategories(blog.id); setState(next); setNotice({ kind: "ok", text: language === "it" ? `Categorie di ${blog.name} aggiornate.` : `${blog.name} categories updated.` }); })} onCopy={() => void copyBlogCategories(blog)} onRemove={() => void run(`remove-${blog.id}`, async () => { setState(await api.removeBlog(blog.id)); if (blogForm.id === blog.id) setBlogForm(emptyBlogForm()); })} />) : <Empty>{language === "it" ? "Nessun blog configurato." : "No blog configured."}</Empty>}</section>
+        <div className="autopost-security-note"><svg viewBox="0 0 24 24"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5Z" /></svg><div><strong>{t.credentialTitle}</strong><p>{blogLabels.encrypted}</p><small>{t.localData}: {state?.dataDirectory || "—"}</small></div></div>
       </section>}
     </main>
     {previewArticleIndex !== null && preview[previewArticleIndex] && <ArticlePreviewModal article={preview[previewArticleIndex]} language={language} blogName={state?.blogs.find(blog => blog.id === sourceBlogId)?.name} onClose={() => setPreviewArticleIndex(null)} onSave={savePreviewArticle} />}
@@ -537,9 +600,100 @@ function QueueRow({ item, index, language, blogs, busy, onAction }: { item: Queu
   return <article className="autopost-queue-row"><span className="autopost-queue-index">{String(index + 1).padStart(2, "0")}</span><div className="autopost-queue-copy"><div><span className={`autopost-status autopost-is-${item.status}`}><i />{statusLabel(item.status, language)}</span><time>{item.article.date_gmt ? (language === "it" ? "Pubblicazione (ora locale): " : "Publication (local time): ") : ""}{formatDate(item.scheduledAt || (item.article.date_gmt ? item.article.date_gmt + "Z" : undefined) || item.publishedAt || item.createdAt, language)}</time></div><h2>{item.article.title}</h2><div className="autopost-queue-media">{item.article.media.map((media) => <MediaBadge key={`${media.provider}-${media.id}`} media={media} language={language} />)}{item.attempts > 0 && <span className="autopost-muted">{item.attempts} {t.attempts}</span>}</div><div className="autopost-queue-destinations">{item.blogIds.map((blogId) => { const blog = blogs.find((entry) => entry.id === blogId); const result = item.blogResults[blogId]; return <span key={blogId} className={`autopost-destination autopost-is-${result?.status || "queued"}`}><i />{blog?.name || blogId}{result?.wordpressUrl ? <a href={result.wordpressUrl} target="_blank" rel="noreferrer">↗</a> : null}</span>; })}</div>{item.lastError && <p className="autopost-error">{item.lastError}</p>}</div><div className="autopost-row-actions">{item.status === "failed" && <button disabled={busy} onClick={() => onAction("retry")}>{t.retry}</button>}{["queued", "failed"].includes(item.status) && <button className="autopost-quiet-danger" disabled={busy} onClick={() => onAction("remove")}>{t.remove}</button>}</div></article>;
 }
 
-function BlogCard({ blog, language, busy, onEdit, onRefresh, onCopy, onRemove }: { blog: BlogConnection; language: Language; busy: boolean; onEdit: () => void; onRefresh: () => void; onCopy: () => void; onRemove: () => void }) {
-  const synced = blog.categoriesSyncedAt ? formatDate(blog.categoriesSyncedAt, language) : language === "it" ? "Mai sincronizzate" : "Never synchronized";
-  return <article className="autopost-blog-card"><header><div><span className={`autopost-connection-state ${blog.hasPassword ? "autopost-is-ready" : ""}`}><i />{blog.hasPassword ? (language === "it" ? "Credenziali salvate" : "Credentials saved") : (language === "it" ? "Password mancante" : "Password missing")}</span><h3>{blog.name}</h3><a href={blog.siteUrl} target="_blank" rel="noreferrer">{blog.siteUrl}</a></div><div className="autopost-blog-actions"><button disabled={busy} onClick={onEdit}>{language === "it" ? "Modifica" : "Edit"}</button><button disabled={busy} onClick={onRefresh}>{language === "it" ? "Aggiorna categorie" : "Refresh categories"}</button><button disabled={busy || !blog.categories.length} onClick={onCopy}>{language === "it" ? "Copia tutte" : "Copy all"}</button><button className="autopost-quiet-danger" disabled={busy} onClick={onRemove}>{language === "it" ? "Rimuovi" : "Remove"}</button></div></header><div className="autopost-blog-category-summary"><strong>{blog.categories.length} {language === "it" ? "categorie" : "categories"}</strong><span>{synced}</span></div>{blog.categoryError && <p className="autopost-error">{blog.categoryError}</p>}<div className="autopost-category-cloud autopost-compact">{blog.categories.length ? blog.categories.map((category) => <span key={category.id}><b>{category.id}</b>{category.name}</span>) : <em>{language === "it" ? "Premi “Aggiorna categorie” per caricarle." : "Select “Refresh categories” to load them."}</em>}</div></article>;
+export function BlogCard({ blog, language, busy, onEdit, onRefresh, onCopy, onRemove }: { blog: BlogConnection; language: Language; busy: boolean; onEdit: () => void; onRefresh: () => void; onCopy: () => void; onRemove: () => void }) {
+  const [credential, setCredential] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [credentialNotice, setCredentialNotice] = useState("");
+  const provider = blog.provider ?? "self-hosted";
+  const cloud = provider === "wordpress-com";
+  const hasCredential = hasBlogCredential(blog);
+  const it = language === "it";
+  const labels = blogCopy[language];
+
+  useEffect(() => {
+    if (credential === null) return;
+    const timer = window.setTimeout(() => setCredential(null), 60_000);
+    const hide = () => { if (document.hidden) setCredential(null); };
+    document.addEventListener("visibilitychange", hide);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", hide); };
+  }, [credential]);
+
+  const readCredential = async () => cloud
+    ? (await api.revealBlogAccessToken(blog.id)).accessToken
+    : (await api.revealBlogPassword(blog.id)).password;
+
+  async function revealCredential() {
+    setRevealing(true);
+    setCredentialNotice("");
+    try { setCredential(await readCredential()); }
+    catch { setCredentialNotice(it ? "Impossibile recuperare la credenziale. Riprova." : "Unable to retrieve the credential. Try again."); }
+    finally { setRevealing(false); }
+  }
+
+  async function copyConfiguration() {
+    setRevealing(true);
+    setCredentialNotice("");
+    try {
+      const secret = await readCredential();
+      const authentication = cloud ? {
+        restApiUrl: blog.restApiUrl ?? `https://public-api.wordpress.com/wp/v2/sites/${encodeURIComponent(new URL(blog.siteUrl).hostname)}`,
+        accessToken: secret,
+        authentication: "OAuth Bearer",
+      } : {
+        restApiUrl: `${blog.siteUrl.replace(/\/$/, "")}/wp-json/wp/v2`,
+        username: blog.username,
+        applicationPassword: secret,
+        authentication: "HTTP Basic",
+      };
+      await navigator.clipboard.writeText(JSON.stringify({ name: blog.name, siteUrl: blog.siteUrl, provider, ...authentication, defaultStatus: blog.defaultStatus, categories: blog.categories }, null, 2));
+      setCredentialNotice(it ? "Configurazione completa copiata, credenziale inclusa." : "Full configuration copied, including the credential.");
+    } catch { setCredentialNotice(it ? "Copia non riuscita. Verifica il servizio locale e i permessi degli appunti." : "Copy failed. Check the local service and clipboard permissions."); }
+    finally { setRevealing(false); }
+  }
+
+  async function copyCredential(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCredentialNotice(it ? "Credenziale copiata." : "Credential copied.");
+    } catch { setCredentialNotice(it ? "Seleziona e copia la credenziale dal campo." : "Select and copy the credential from the field."); }
+  }
+
+  const synced = blog.categoriesSyncedAt ? formatDate(blog.categoriesSyncedAt, language) : it ? "Mai sincronizzate" : "Never synchronized";
+  const credentialName = cloud ? "token" : "password";
+  const revealLabel = revealing ? copy[language].loading
+    : it ? `${credential === null ? "Mostra" : "Nascondi"} ${credentialName}`
+    : `${credential === null ? "Show" : "Hide"} ${credentialName}`;
+
+  return <article className="autopost-blog-card">
+    <header>
+      <div>
+        <span className={`autopost-connection-state ${hasCredential ? "autopost-is-ready" : ""}`}>
+          <i />{hasCredential ? (it ? "Credenziali salvate" : "Credentials saved") : (it ? "Credenziale mancante" : "Missing credential")}
+        </span>
+        <h3>{blog.name}</h3>
+        <p className="autopost-blog-provider">{labels[provider]}</p>
+        <a href={cloud && blog.siteUrl === blog.restApiUrl ? `${blog.siteUrl}/posts` : blog.siteUrl} target="_blank" rel="noreferrer">{blog.siteUrl}</a>
+      </div>
+      <div className="autopost-blog-actions">
+        <button disabled={busy || revealing || !hasCredential} onClick={() => void copyConfiguration()}>{it ? "Copia configurazione" : "Copy configuration"}</button>
+        <button disabled={busy || revealing || !hasCredential} aria-expanded={credential !== null} onClick={() => credential === null ? void revealCredential() : setCredential(null)}>{revealLabel}</button>
+        <button disabled={busy} onClick={onEdit}>{it ? "Modifica" : "Edit"}</button>
+        <button disabled={busy} onClick={onRefresh}>{it ? "Aggiorna categorie" : "Refresh categories"}</button>
+        <button disabled={busy || !blog.categories.length} onClick={onCopy}>{it ? "Copia tutte" : "Copy all"}</button>
+        <button className="autopost-quiet-danger" disabled={busy} onClick={onRemove}>{it ? "Rimuovi" : "Remove"}</button>
+      </div>
+    </header>
+    {credential !== null && <div className="autopost-password-reveal">
+      <label>{cloud ? labels.accessToken : copy[language].password}<input readOnly type="text" value={credential} autoComplete="off" spellCheck={false} /></label>
+      <button onClick={() => void copyCredential(credential)}>{it ? `Copia ${credentialName}` : `Copy ${credentialName}`}</button>
+    </div>}
+    {credentialNotice && <p role="status">{credentialNotice}</p>}
+    <div className="autopost-blog-category-summary"><strong>{blog.categories.length} {it ? "categorie" : "categories"}</strong><span>{synced}</span></div>
+    {blog.categoryError && <p className="autopost-error">{blog.categoryError}</p>}
+    <div className="autopost-category-cloud autopost-compact">
+      {blog.categories.length ? blog.categories.map((category) => <span key={category.id}><b>{category.id}</b>{category.name}</span>) : <em>{it ? "Premi “Aggiorna categorie” per caricarle." : "Select “Refresh categories” to load them."}</em>}
+    </div>
+  </article>;
 }
 
 function LibraryCard({ item, language, busy, onPriority, onRemove }: { item: LibraryMedia; language: Language; busy: boolean; onPriority: (priority: number) => void; onRemove: () => void }) {

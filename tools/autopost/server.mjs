@@ -14,6 +14,7 @@ const port = Number(process.env.MLSM_AUTOPOST_PORT || 1430);
 const dataDirectory = resolve(process.env.MLSM_AUTOPOST_DATA_DIR || join(homedir(), ".mlsm-autopost"));
 const statePath = join(dataDirectory, "state.json");
 const keyPath = join(dataDirectory, ".key");
+const wordpressComApi = "https://public-api.wordpress.com/wp/v2/sites/";
 const emptyState = () => ({
   version: 4,
   blogs: [],
@@ -100,7 +101,13 @@ function publicState() {
   const safeState = Object.fromEntries(Object.entries(state).filter(([key]) => key !== "config"));
   return {
     ...safeState,
-    blogs: state.blogs.map(({ password, ...blog }) => ({ ...blog, hasPassword: Boolean(password) })),
+    blogs: state.blogs.map(({ password, accessToken, ...blog }) => ({
+      ...blog,
+      provider: blog.provider || "self-hosted",
+      ...(blog.provider === "wordpress-com" ? { restApiUrl: wpApiUrl(blog) } : {}),
+      hasPassword: Boolean(password),
+      hasAccessToken: Boolean(accessToken),
+    })),
     summary: state.queue.reduce((counts, item) => ({ ...counts, [item.status]: (counts[item.status] || 0) + 1 }), {}),
     dataDirectory,
   };
@@ -115,14 +122,62 @@ function normalizeSiteUrl(value) {
   return url.href.replace(/\/$/, "");
 }
 
-async function wpRequest(path, body, blog = {}, override = {}) {
-  const siteUrl = normalizeSiteUrl(override.siteUrl || blog.siteUrl);
-  const username = String(override.username || blog.username).trim();
-  const password = String(override.password || await decryptSecret(blog.password)).replace(/\s+/g, "");
+function blogSettings(input, existing = {}) {
+  const provider = input.provider ?? existing.provider ?? "self-hosted";
+  if (provider !== "self-hosted" && provider !== "wordpress-com") throw new Error("Tipo di sito WordPress non valido.");
+  const address = input.siteUrl ?? existing.siteUrl;
+  if (provider === "wordpress-com") {
+    return { provider, siteUrl: normalizeWordPressComAddress(address), username: "" };
+  }
+  return { provider, siteUrl: normalizeSiteUrl(address), username: String(input.username ?? existing.username ?? "").trim() };
+}
+
+function normalizeWordPressComAddress(value) {
+  const address = String(value ?? "").trim();
+  if (/^[1-9]\d*$/.test(address)) return wordpressComApi + address;
+
+  const url = URL.parse(address);
+  const invalidAddress = "Inserisci l’URL HTTPS del blog, l’ID numerico o l’endpoint API di WordPress.com.";
+  if (!url || url.protocol !== "https:" || url.port || url.username || url.password) throw new Error(invalidAddress);
+  if (url.hostname === "public-api.wordpress.com") {
+    const match = url.pathname.match(/^\/wp\/v2\/sites\/([1-9]\d*|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:\/posts)?\/?$/i);
+    if (!match) throw new Error(invalidAddress);
+    return wordpressComApi + match[1].toLowerCase();
+  }
+  return url.origin;
+}
+
+function wpApiUrl(blog) {
+  if (blog.provider === "wordpress-com") {
+    if (blog.siteUrl.startsWith(wordpressComApi)) return blog.siteUrl;
+    return wordpressComApi + encodeURIComponent(new URL(blog.siteUrl).hostname);
+  }
+  return `${normalizeSiteUrl(blog.siteUrl)}/wp-json/wp/v2`;
+}
+
+function normalizeAccessToken(value) {
+  const token = String(value ?? "").trim();
+  // WordPress.com can issue tokens with punctuation outside the RFC 6750 alphabet.
+  if (token && !/^[!-~]+$/.test(token)) throw new Error("Inserisci il valore dell’access token OAuth di WordPress.com.");
+  return token;
+}
+
+async function wpAuthorization(blog, input = {}) {
+  if (blog.provider === "wordpress-com") {
+    const token = normalizeAccessToken(input.accessToken) || await decryptSecret(blog.accessToken);
+    if (!token) throw new Error("Configura l’access token OAuth di WordPress.com.");
+    return `Bearer ${token}`;
+  }
+  const username = blog.username;
+  const password = (String(input.password || "").replace(/\s+/g, "") || await decryptSecret(blog.password)).replace(/\s+/g, "");
   if (!username || !password) throw new Error("Configura username e Application Password.");
-  const response = await fetchWithTimeout(`${siteUrl}/wp-json/wp/v2/${path}`, {
+  return `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+}
+
+async function wpRequest(path, body, blog, input) {
+  const response = await fetchWithTimeout(`${wpApiUrl(blog)}/${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { Authorization: await wpAuthorization(blog, input), Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
@@ -133,11 +188,13 @@ async function wpRequest(path, body, blog = {}, override = {}) {
 }
 
 async function fetchBlogCategories(blog) {
-  const siteUrl = normalizeSiteUrl(blog.siteUrl);
+  const endpoint = `${wpApiUrl(blog)}/categories`;
+  const headers = { Accept: "application/json" };
+  if (blog.provider === "wordpress-com") headers.Authorization = await wpAuthorization(blog);
   const categories = [];
   let totalPages = 1;
   for (let page = 1; page <= totalPages; page += 1) {
-    const response = await fetchWithTimeout(`${siteUrl}/wp-json/wp/v2/categories?per_page=100&page=${page}&orderby=id&order=asc&_fields=id,name,slug,parent,count`, { headers: { Accept: "application/json" } });
+    const response = await fetchWithTimeout(`${endpoint}?per_page=100&page=${page}&orderby=id&order=asc&_fields=id,name,slug,parent,count`, { headers });
     if (!response.ok) {
       if (page > 1 && response.status === 400) break;
       const payload = await response.json().catch(() => ({}));
@@ -307,6 +364,16 @@ function sendJson(response, status, payload) {
 }
 
 async function api(request, response, url) {
+  const credentialMatch = url.pathname.match(/^\/api\/blogs\/([^/]+)\/(password|access-token)$/);
+  if (request.method === "POST" && credentialMatch) {
+    const origin = String(request.headers.origin || "");
+    if (origin && !/^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost|https:\/\/tauri\.localhost)$/.test(origin)) return sendJson(response, 403, { error: "Origine non autorizzata" });
+    if (!String(request.headers["content-type"] || "").startsWith("application/json")) return sendJson(response, 415, { error: "Richiesta JSON necessaria" });
+    const blog = state.blogs.find((entry) => entry.id === decodeURIComponent(credentialMatch[1]));
+    const key = credentialMatch[2] === "access-token" ? "accessToken" : "password";
+    if (!blog?.[key]) return sendJson(response, 404, { error: "Credenziale non disponibile" });
+    return sendJson(response, 200, { [key]: await decryptSecret(blog[key]) });
+  }
   if (request.method === "GET" && url.pathname === "/api/state") return sendJson(response, 200, publicState());
   if (request.method === "GET" && url.pathname === "/api/library/export") {
     return sendJson(response, 200, {
@@ -319,17 +386,33 @@ async function api(request, response, url) {
   if (request.method === "POST" && url.pathname === "/api/blogs") {
     const input = await readJson(request);
     const existing = state.blogs.find((blog) => blog.id === input.id);
-    const siteUrl = normalizeSiteUrl(input.siteUrl);
-    const name = String(input.name || "").trim() || new URL(siteUrl).hostname.replace(/^www\./i, "");
-    const blog = existing || { id: randomUUID(), password: null, categories: [], categoriesSyncedAt: null };
-    blog.name = name;
-    blog.siteUrl = siteUrl;
-    blog.username = String(input.username || "").trim();
-    blog.defaultStatus = input.defaultStatus === "draft" ? "draft" : "publish";
-    if (String(input.password || "").trim()) blog.password = await encryptSecret(String(input.password).replace(/\s+/g, ""));
-    if (!existing) state.blogs.push(blog);
+    const settings = blogSettings(input, existing);
+    const sameProvider = settings.provider === (existing?.provider ?? "self-hosted");
+    const sameSite = sameProvider && settings.siteUrl === existing?.siteUrl;
+    const blog = {
+      id: existing?.id ?? randomUUID(),
+      ...settings,
+      name: String(input.name || "").trim() || (settings.siteUrl.startsWith(wordpressComApi)
+        ? `WordPress.com · ${settings.siteUrl.slice(wordpressComApi.length)}`
+        : new URL(settings.siteUrl).hostname.replace(/^www\./i, "")),
+      defaultStatus: input.defaultStatus === "draft" ? "draft" : "publish",
+      categories: sameSite ? existing.categories : [],
+      categoriesSyncedAt: sameSite ? existing.categoriesSyncedAt : null,
+    };
+    if (settings.provider === "wordpress-com") {
+      const token = normalizeAccessToken(input.accessToken);
+      blog.accessToken = token ? await encryptSecret(token) : sameProvider ? existing?.accessToken : undefined;
+      if (!blog.accessToken) throw new Error("Configura l’access token OAuth di WordPress.com.");
+    } else {
+      const password = String(input.password || "").replace(/\s+/g, "");
+      blog.password = password ? await encryptSecret(password) : sameProvider ? existing?.password : null;
+    }
     try { blog.categories = await fetchBlogCategories(blog); blog.categoriesSyncedAt = new Date().toISOString(); delete blog.categoryError; }
     catch (error) { blog.categoryError = error instanceof Error ? error.message : String(error); }
+    const index = state.blogs.findIndex((entry) => entry.id === blog.id);
+    if (index >= 0) state.blogs[index] = blog;
+    else if (existing) return sendJson(response, 404, { error: "Blog non trovato" });
+    else state.blogs.push(blog);
     addHistory(existing ? "blog-updated" : "blog-added", `${existing ? "Aggiornato" : "Aggiunto"} blog “${blog.name}”`);
     await saveState();
     return sendJson(response, 200, publicState());
@@ -337,13 +420,14 @@ async function api(request, response, url) {
   if (request.method === "POST" && url.pathname === "/api/blogs/test") {
     const input = await readJson(request);
     const started = Date.now();
-    const existing = state.blogs.find((blog) => blog.id === input.id) || {};
-    const user = await wpRequest("users/me?context=edit", undefined, existing, input);
+    const existing = state.blogs.find((blog) => blog.id === input.id);
+    const blog = { ...existing, ...blogSettings(input, existing) };
+    const user = await wpRequest("users/me?context=edit", undefined, blog, input);
     return sendJson(response, 200, { ok: true, latencyMs: Date.now() - started, name: user.name, roles: user.roles || [] });
   }
   if (request.method === "POST" && url.pathname === "/api/blogs/categories/refresh-all") {
     const results = await Promise.all(state.blogs.map(async (blog) => {
-      const endpoint = `${normalizeSiteUrl(blog.siteUrl)}/wp-json/wp/v2/categories`;
+      const endpoint = `${wpApiUrl(blog)}/categories`;
       console.log(`[AutoPost categories] Sincronizzazione ${blog.name}: ${endpoint}`);
       try {
         blog.categories = await fetchBlogCategories(blog);
@@ -365,7 +449,7 @@ async function api(request, response, url) {
   if (request.method === "POST" && categoryMatch) {
     const blog = state.blogs.find((entry) => entry.id === decodeURIComponent(categoryMatch[1]));
     if (!blog) return sendJson(response, 404, { error: "Blog non trovato" });
-    const endpoint = `${normalizeSiteUrl(blog.siteUrl)}/wp-json/wp/v2/categories`;
+    const endpoint = `${wpApiUrl(blog)}/categories`;
     console.log(`[AutoPost categories] Sincronizzazione ${blog.name}: ${endpoint}`);
     try {
       blog.categories = await fetchBlogCategories(blog);

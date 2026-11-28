@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutoPostApp } from "./AutoPostApp";
 
-const apiMock = vi.hoisted(() => ({ state: vi.fn(), clearQueue: vi.fn(), refreshBlogCategories: vi.fn(), refreshAllBlogCategories: vi.fn(), import: vi.fn() }));
+const apiMock = vi.hoisted(() => ({ state: vi.fn(), clearQueue: vi.fn(), refreshBlogCategories: vi.fn(), refreshAllBlogCategories: vi.fn(), import: vi.fn(), testBlog: vi.fn(), saveBlog: vi.fn() }));
 const categoryAiMock = vi.hoisted(() => ({ status: vi.fn(), map: vi.fn() }));
 const categoryVectorMock = vi.hoisted(() => ({ map: vi.fn(), writeMode: vi.fn(), writeThreshold: vi.fn(), writeSelectionMode: vi.fn() }));
 vi.mock("./api", () => ({ api: apiMock }));
@@ -42,6 +42,39 @@ describe("AutoPost integrato", () => {
     categoryVectorMock.map.mockResolvedValue({ categoryIds: [2], categoryName: "NEWS MUSIC AI", score: 0.81, fallback: false, bestCategoryName: "NEWS MUSIC AI", threshold: 0.5, ranking: [{ id: 2, name: "NEWS MUSIC AI", score: 0.81, evidence: "Suno v6" }, { id: 3, name: "Tecnologia", score: 0.32 }], model: "paraphrase-multilingual-MiniLM-L12-v2" });
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("separa le credenziali e i link WordPress per tipo di sito", async () => {
+    apiMock.testBlog.mockResolvedValue({ ok: true, name: "Autore", roles: ["author"], latencyMs: 10 });
+    apiMock.saveBlog.mockResolvedValue(state);
+    render(<AutoPostApp onHome={vi.fn()} />);
+    await screen.findByText("Blog principale");
+    fireEvent.click(screen.getByRole("button", { name: "WordPress" }));
+
+    expect(screen.getByRole("radio", { name: "WordPress locale o self-hosted" })).toBeChecked();
+    fireEvent.change(screen.getByLabelText("URL sito"), { target: { value: "https://example.com/blog" } });
+    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Apri il profilo WordPress/ })).toHaveAttribute("href", "https://example.com/blog/wp-admin/profile.php");
+
+    fireEvent.click(screen.getByRole("radio", { name: "WordPress.com (piano gratuito)" }));
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /I miei siti su WordPress.com/ })).toHaveAttribute("href", "https://my.wordpress.com/");
+    expect(screen.getByRole("link", { name: /Console API/ })).toHaveAttribute("href", "https://developer.wordpress.com/docs/api/console/");
+    expect(screen.getByRole("link", { name: /Le mie applicazioni/ })).toHaveAttribute("href", "https://developer.wordpress.com/apps/");
+    expect(screen.getByRole("link", { name: /Guida OAuth/ })).toHaveAttribute("href", "https://developer.wordpress.com/docs/api/oauth2/");
+    expect(screen.getByRole("button", { name: "Verifica connessione" })).toBeDisabled();
+
+    const siteAddress = screen.getByLabelText("URL del blog, ID sito o endpoint API");
+    expect(siteAddress).toHaveAttribute("type", "text");
+    fireEvent.change(siteAddress, { target: { value: "https://public-api.wordpress.com/wp/v2/sites/12345/posts" } });
+    fireEvent.change(screen.getByLabelText("Access token OAuth"), { target: { value: "test-token" } });
+    const expectedBlog = { provider: "wordpress-com", siteUrl: "https://public-api.wordpress.com/wp/v2/sites/12345/posts", accessToken: "test-token", password: "" };
+    fireEvent.click(screen.getByRole("button", { name: "Verifica connessione" }));
+    expect(await screen.findByText(/Connesso: Autore/)).toBeInTheDocument();
+    expect(apiMock.testBlog).toHaveBeenCalledWith(expect.objectContaining(expectedBlog));
+    fireEvent.click(screen.getByRole("button", { name: "Salva blog" }));
+    expect(await screen.findByText("Blog e credenziali salvati.")).toBeInTheDocument();
+    expect(apiMock.saveBlog).toHaveBeenCalledWith(expect.objectContaining(expectedBlog));
+  });
 
   it("distingue gli articoli programmati da quelli pubblicati", async () => {
     apiMock.state.mockResolvedValue({

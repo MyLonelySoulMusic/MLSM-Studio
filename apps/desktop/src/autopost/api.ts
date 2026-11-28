@@ -1,4 +1,4 @@
-import type { AppState, LibraryExportDocument } from "./types";
+import type { AppState, BlogSettingsInput, LibraryExportDocument } from "./types";
 import { ensureAutoPostService } from "./runtime";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -10,9 +10,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 export const api = {
+  revealBlogPassword: (id: string) => request<{ password: string }>(`/api/blogs/${encodeURIComponent(id)}/password`, { method: "POST", body: "{}" }),
+  revealBlogAccessToken: (id: string) => request<{ accessToken: string }>(`/api/blogs/${encodeURIComponent(id)}/access-token`, { method: "POST", body: "{}" }),
   state: () => request<AppState>("/api/state"),
-  saveBlog: (value: { id?: string; name?: string; siteUrl: string; username: string; password: string; defaultStatus: "publish" | "draft" }) => request<AppState>("/api/blogs", { method: "POST", body: JSON.stringify(value) }),
-  testBlog: (value: { id?: string; siteUrl?: string; username?: string; password?: string }) => request<{ ok: true; latencyMs: number; name: string; roles: string[] }>("/api/blogs/test", { method: "POST", body: JSON.stringify(value) }),
+  saveBlog: (value: BlogSettingsInput) => request<AppState>("/api/blogs", { method: "POST", body: JSON.stringify(value) }),
+  testBlog: (value: Partial<BlogSettingsInput>) => request<{ ok: true; latencyMs: number; name: string; roles: string[] }>("/api/blogs/test", { method: "POST", body: JSON.stringify(value) }),
   removeBlog: (id: string) => request<AppState>(`/api/blogs/${encodeURIComponent(id)}/remove`, { method: "POST", body: "{}" }),
   refreshBlogCategories: (id: string) => request<AppState>(`/api/blogs/${encodeURIComponent(id)}/categories`, { method: "POST", body: "{}" }),
   refreshAllBlogCategories: () => request<{ state: AppState; results: Array<{ blogId: string; blogName: string; endpoint: string; ok: boolean; count: number; error?: string }> }>("/api/blogs/categories/refresh-all", { method: "POST", body: "{}" }),

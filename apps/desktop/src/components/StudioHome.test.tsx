@@ -17,7 +17,7 @@ describe("StudioHome", () => {
     const onEnterArea = vi.fn();
     render(<StudioHome onEnterArea={onEnterArea} />);
     expect(screen.getByRole("link", { name: /Discord/ })).toHaveAttribute("href", "https://discord.gg/ttG2X9WjU");
-    expect(within(screen.getByRole("region", { name: "Aree creative disponibili" })).getAllByRole("button")).toHaveLength(animationCategories.length + 7);
+    expect(within(screen.getByRole("region", { name: "Aree creative disponibili" })).getAllByRole("button")).toHaveLength(animationCategories.length + 8);
     expect(screen.getByRole("button", { name: /Sound Animation/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Photo & Video Studio/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Video Editor/ })).toBeInTheDocument();
@@ -50,6 +50,8 @@ describe("StudioHome", () => {
     expect(onEnterArea).toHaveBeenLastCalledWith("postit");
     fireEvent.click(screen.getByRole("button", { name: /Streamer Audio Viewer/ }));
     expect(onEnterArea).toHaveBeenLastCalledWith("streamer");
+    fireEvent.click(screen.getByRole("button", { name: /3D Model/ }));
+    expect(onEnterArea).toHaveBeenLastCalledWith("threeD");
     fireEvent.click(screen.getByRole("button", { name: /Documentation/ }));
     expect(onEnterArea).toHaveBeenLastCalledWith("documentation");
   });

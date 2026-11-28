@@ -19,6 +19,7 @@ import { AutoPostApp } from "../autopost/AutoPostApp";
 import { StickmanWorkspace } from "../stickman/StickmanWorkspace";
 import { reportViewIdFromHash } from "../reports/url";
 
+const ThreeDModelView = lazy(() => import("../three-d/ThreeDModelView"));
 const ReportsWorkspace = lazy(() => import("../reports/ReportsWorkspace").then((module) => ({ default: module.ReportsWorkspace })));
 const PostItWorkspace = lazy(() => import("../postit/PostItWorkspace").then((module) => ({ default: module.PostItWorkspace })));
 const StreamerAudioViewer = lazy(() => import("../streamer/StreamerAudioViewer").then((module) => ({ default: module.StreamerAudioViewer })));
@@ -26,7 +27,7 @@ const DocumentationWorkspace = lazy(() => import("../documentation/Documentation
 
 const VideoFormatWorkspace = lazy(() => import("../video-format/VideoFormatWorkspace").then(module => ({ default: module.VideoFormatWorkspace })));
 
-type StudioScreen = "welcome" | "areas" | "editor" | "autopost" | "stickman" | "reports" | "postit" | "streamer" | "documentation" | "videoFormat";
+type StudioScreen = "welcome" | "areas" | "editor" | "autopost" | "stickman" | "reports" | "postit" | "streamer" | "documentation" | "videoFormat" | "threeD";
 
 function StudioRouter() {
   const { language } = useUiPreferences();
@@ -60,7 +61,9 @@ function StudioRouter() {
   const content = screen === "welcome"
     ? <WelcomeSplash onContinue={() => setScreen("areas")} />
     : screen === "areas"
-      ? <StudioHome onEnterArea={(area) => { if (area === "reports") setReportViewId(null); setScreen(area === "autopost" || area === "stickman" || area === "reports" || area === "postit" || area === "streamer" || area === "documentation" || area === "videoFormat" ? area : "editor"); }} />
+      ? <StudioHome onEnterArea={(area) => { if (area === "reports") setReportViewId(null); setScreen(area === "autopost" || area === "stickman" || area === "reports" || area === "postit" || area === "streamer" || area === "documentation" || area === "videoFormat" || area === "threeD" ? area : "editor"); }} />
+      : screen === "threeD"
+        ? <Suspense fallback={<main className="studio-home"><p role="status">Loading 3D Model…</p></main>}><ThreeDModelView onHome={goHome} /></Suspense>
       : screen === "videoFormat"
         ? <Suspense fallback={<p role="status" data-ui-copy>{formatText(language, "Caricamento Video Format Builder…")}</p>}><VideoFormatWorkspace onHome={goHome} onEditor={() => setScreen("editor")} /></Suspense>
       : screen === "autopost"
@@ -78,7 +81,7 @@ function StudioRouter() {
                 : <App onHome={goHome} />;
   const assistantScreen = screen === "editor" || screen === "stickman" || screen === "reports" || screen === "postit" || screen === "streamer" || screen === "documentation" || screen === "videoFormat" ? "editor" : "areas";
   const standalone = screen === "videoFormat" || screen === "stickman" || screen === "reports" || screen === "postit" || screen === "streamer" || screen === "documentation";
-  return <>{content}{screen !== "welcome" && !reportViewId ? <ApplicationAssistant hideLauncher={screen === "streamer"} context={{ modeId: screen === "videoFormat" ? "videoFormat" : screen === "autopost" ? "autopost" : screen === "stickman" ? "stickman" : screen === "reports" ? "reports" : screen === "postit" ? "postit" : screen === "streamer" ? "streamer" : screen === "documentation" ? "documentation" : mode.id, modeLabel: screen === "videoFormat" ? "Video Format Builder" : screen === "areas" ? "Home aree" : screen === "autopost" ? "AutoPost" : screen === "stickman" ? "Stickman Animations" : screen === "reports" ? "Reports" : screen === "postit" ? "Post-it" : screen === "streamer" ? "Streamer Audio Viewer" : screen === "documentation" ? "Documentation" : mode.label, aspectRatio: screen === "stickman" ? "9:16" : screen === "reports" ? "dashboard" : screen === "streamer" ? "audio" : standalone ? "workspace" : project.canvas.aspectRatio, hasAudio: standalone ? false : Boolean(imported), analysisReady: standalone ? false : Boolean(analysis), screen: assistantScreen }} onNavigate={navigate} /> : null}</>;
+  return <>{content}{screen !== "welcome" && screen !== "threeD" && !reportViewId ? <ApplicationAssistant hideLauncher={screen === "streamer"} context={{ modeId: screen === "videoFormat" ? "videoFormat" : screen === "autopost" ? "autopost" : screen === "stickman" ? "stickman" : screen === "reports" ? "reports" : screen === "postit" ? "postit" : screen === "streamer" ? "streamer" : screen === "documentation" ? "documentation" : mode.id, modeLabel: screen === "videoFormat" ? "Video Format Builder" : screen === "areas" ? "Home aree" : screen === "autopost" ? "AutoPost" : screen === "stickman" ? "Stickman Animations" : screen === "reports" ? "Reports" : screen === "postit" ? "Post-it" : screen === "streamer" ? "Streamer Audio Viewer" : screen === "documentation" ? "Documentation" : mode.label, aspectRatio: screen === "stickman" ? "9:16" : screen === "reports" ? "dashboard" : screen === "streamer" ? "audio" : standalone ? "workspace" : project.canvas.aspectRatio, hasAudio: standalone ? false : Boolean(imported), analysisReady: standalone ? false : Boolean(analysis), screen: assistantScreen }} onNavigate={navigate} /> : null}</>;
 }
 
 export function StudioExperience() { return <ArtistSupportProvider><MemoryStudioProvider><UiLocalizationBridge /><StudioRouter /><StudioSettings /></MemoryStudioProvider></ArtistSupportProvider>; }

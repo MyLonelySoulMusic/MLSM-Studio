@@ -382,3 +382,59 @@
 }
 
 .autopost-shell .autopost-is-scheduled{color:var(--accent-deep);background:var(--accent-soft)}
+
+.autopost-password-reveal{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:16px 0}.autopost-password-reveal label{display:grid;gap:6px;flex:1;min-width:220px}.autopost-password-reveal input{width:100%;font-family:monospace}
+
+.autopost-shell .autopost-blog-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.autopost-shell .autopost-blog-providers legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.autopost-shell .autopost-blog-providers label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 12px;
+  cursor: pointer;
+}
+.autopost-shell .autopost-blog-providers label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.autopost-shell .autopost-blog-providers input {
+  width: 15px;
+  min-height: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent-deep);
+}
+.autopost-shell .autopost-settings-card + .autopost-connection-guide {
+  margin-top: 18px;
+}
+.autopost-shell .autopost-cloud-guide li {
+  display: block;
+}
+.autopost-shell .autopost-cloud-guide a {
+  display: table;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.autopost-shell .autopost-blog-provider {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+}

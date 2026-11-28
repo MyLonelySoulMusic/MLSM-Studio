@@ -20,6 +20,7 @@ mod reports_storage;
 mod postit_favicon;
 mod streamer_audio;
 mod streamer_whisper;
+mod three_d;
 
 #[derive(Debug, thiserror::Error)]
 enum ProjectIoError {
@@ -614,6 +615,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(song_player::SongPlayerState::default())
         .manage(audio_tools::AudioToolsState::default())
+        .manage(three_d::ThreeDState::default())
         .manage(UpscalerServiceState::default())
         .manage(AutoPostServiceState::default())
         .manage(streamer_audio::StreamerCaptureState::default())
@@ -664,6 +666,11 @@ pub fn run() {
             ,streamer_whisper::streamer_whisper_start
             ,streamer_whisper::streamer_whisper_chunk
             ,streamer_whisper::streamer_whisper_stop
+            ,three_d::three_d_read
+            ,three_d::three_d_start
+            ,three_d::three_d_cancel
+            ,three_d::three_d_job
+            ,three_d::three_d_asset
         ])
         .build(tauri::generate_context!())
         .expect("errore durante l'avvio di MLSM Studio");
@@ -672,6 +679,7 @@ pub fn run() {
             app_handle.state::<UpscalerServiceState>().shutdown();
             app_handle.state::<AutoPostServiceState>().shutdown();
             audio_tools::shutdown(app_handle.state::<audio_tools::AudioToolsState>().inner());
+            three_d::shutdown(app_handle.state::<three_d::ThreeDState>().inner());
             streamer_audio::shutdown(app_handle.state::<streamer_audio::StreamerCaptureState>().inner());
             streamer_whisper::shutdown(app_handle.state::<streamer_whisper::StreamerWhisperState>().inner());
         }

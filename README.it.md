@@ -152,11 +152,11 @@ Automazione editoriale locale per WordPress.
 - import o incolla di documenti JSON fino a 500 articoli;
 - assegnazione per articolo a uno o più blog e categorie;
 - coda persistente, pubblicazione immediata o pianificata, pausa, retry e cancellazione completa;
-- gestione multi-sito con Application Password cifrata localmente;
+- gestione multi-sito con Application Password per WordPress locale o self-hosted e access token OAuth per WordPress.com (piano gratuito), con credenziali cifrate localmente;
 - libreria musicale Spotify/YouTube con priorità, regole, backup e ripristino;
 - statistiche sugli embed pubblicati e registro attività.
 
-La pubblicazione usa la rete solo verso i siti WordPress configurati e i provider necessari a mostrare i media.
+AutoPost usa l’API del sito per WordPress locale o self-hosted e l’API di WordPress.com per i siti ospitati. Contatta anche i provider dei media quando serve.
 
 ### 9. Reports
 
