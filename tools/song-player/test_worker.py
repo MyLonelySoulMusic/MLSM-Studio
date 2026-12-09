@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,98 @@ sys.path.insert(0, str(SONG_PLAYER_DIR))
 
 import audio_analysis
 import worker
+
+
+class YoutubePlaylistTests(unittest.TestCase):
+    def test_only_accepts_youtube_links_with_one_playlist_id(self):
+        expected = "https://www.youtube.com/playlist?list=PL_sample"
+        self.assertEqual(worker.canonical_playlist_url("https://youtu.be/dQw4w9WgXcQ?list=PL_sample&si=x"), expected)
+        self.assertEqual(worker.canonical_playlist_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL_sample"), expected)
+        for url in (
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://youtube.com.example.org/playlist?list=PL_sample",
+            "https://youtube.com/playlist?list=PL_sample&list=PL_other",
+        ):
+            with self.subTest(url=url), self.assertRaises(worker.WorkerError):
+                worker.canonical_playlist_url(url)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_saves_vertical_video_at_requested_resolution_and_fps_then_stops_on_429(self):
+        class DownloadError(Exception):
+            pass
+
+        calls = []
+
+        class YoutubeDL:
+            def __init__(self, options):
+                self.options = options
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def extract_info(self, url, *, download):
+                calls.append(url)
+                if not download:
+                    return {"entries": [
+                        {"id": "mnopqrstuvw", "title": "Already downloaded"},
+                        {"id": "abcdefghijk", "title": "Vertical / test"},
+                        {"id": "lmnopqrstuv", "title": "Limited"},
+                        {"id": "01234567890", "title": "Not attempted"},
+                    ]}
+                if url.endswith("lmnopqrstuv"):
+                    self.options["logger"].warning("HTTP Error 429: Too Many Requests")
+                output = self.prepare_filename({})
+                shutil.copyfile(source, output)
+                return {"id": "abcdefghijk"}
+
+            def prepare_filename(self, info):
+                return self.options["outtmpl"].replace("%(ext)s", "mkv")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            destination = root / "export"
+            destination.mkdir()
+            source = root / "input.mkv"
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=128x192:rate=24",
+                "-f", "lavfi", "-i", "sine=frequency=440", "-t", "0.5",
+                "-c:v", "libx264", "-c:a", "aac", str(source),
+            ], check=True)
+            provider = mock.Mock(YoutubeDL=YoutubeDL, utils=mock.Mock(DownloadError=DownloadError))
+            with mock.patch.object(worker, "_load_yt_dlp", return_value=provider), \
+                    mock.patch.object(worker, "find_spec", return_value=True), \
+                    mock.patch.dict(worker.os.environ, {"MLSM_PLAYLIST_NODE": "node"}), \
+                    mock.patch.object(worker, "progress"), \
+                    mock.patch.object(worker.time, "monotonic", side_effect=[100.0, 100.0, 130.0]), \
+                    mock.patch.object(worker.time, "sleep") as pause:
+                # The mocked clock is scoped to the pause; FFmpeg's process tracker
+                # uses the same time module, so call its executable directly here.
+                with mock.patch.object(worker, "run_process", side_effect=lambda command, timeout: subprocess.run(
+                    command, capture_output=True, timeout=timeout, check=False,
+                )):
+                    result = worker.dispatch({
+                        "protocolVersion": 1, "action": "downloadPlaylist",
+                        "youtubeUrl": "https://www.youtube.com/playlist?list=PL_sample",
+                        "jobRoot": str(root), "outputDirectory": str(destination),
+                        "resolution": 240, "fps": 50, "delaySeconds": 30, "startAt": 2,
+                    })
+            self.assertEqual((result["saved"], result["failed"], result["total"], result["rateLimited"]), (1, 1, 3, True))
+            self.assertEqual(len(calls), 3)
+            self.assertTrue(calls[1].endswith("abcdefghijk"))
+            pause.assert_called_once_with(0.25)
+            self.assertFalse((root / "staging").exists())
+            output, = destination.iterdir()
+            self.assertEqual(output.name, "0002 - Vertical _ test [abcdefghijk].mp4")
+            probe = subprocess.run([
+                "ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,avg_frame_rate",
+                "-of", "json", output,
+            ], check=True, capture_output=True)
+            video, audio = json.loads(probe.stdout)["streams"]
+            self.assertEqual(video, {"codec_name": "h264", "width": 240, "height": 360, "avg_frame_rate": "50/1"})
+            self.assertEqual(audio["codec_name"], "aac")
 
 
 class YoutubeValidationTests(unittest.TestCase):

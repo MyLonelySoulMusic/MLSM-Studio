@@ -308,7 +308,7 @@ fn shutdown_area_python_services(
     whisper: tauri::State<'_, streamer_whisper::StreamerWhisperState>,
 ) {
     upscaler.shutdown();
-    song_player::shutdown(song_player.inner());
+    song_player::shutdown(song_player.inner(), false);
     audio_tools::shutdown(audio.inner());
     streamer_whisper::shutdown(whisper.inner());
 }
@@ -678,6 +678,7 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
             app_handle.state::<UpscalerServiceState>().shutdown();
             app_handle.state::<AutoPostServiceState>().shutdown();
+            song_player::shutdown(app_handle.state::<song_player::SongPlayerState>().inner(), true);
             audio_tools::shutdown(app_handle.state::<audio_tools::AudioToolsState>().inner());
             three_d::shutdown(app_handle.state::<three_d::ThreeDState>().inner());
             streamer_audio::shutdown(app_handle.state::<streamer_audio::StreamerCaptureState>().inner());

@@ -60,15 +60,27 @@ impl Serialize for SongPlayerError {
     }
 }
 
-/// Native request contract.  The fields are deliberately tagged by operation so
-/// that hashes, shell flags, and output paths can never accidentally cross the
-/// trust boundary.  Download output is always selected by the backend.
+/// Native request contract. Each operation accepts only its own inputs.
+/// Playlist jobs accept an existing destination directory and create a unique
+/// batch folder there. Single-track downloads use the app library.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SongPlayerStartRequest {
     Download {
         #[serde(rename = "youtubeUrl")]
         youtube_url: String,
+    },
+    DownloadPlaylist {
+        #[serde(rename = "youtubeUrl")]
+        youtube_url: String,
+        #[serde(rename = "outputDirectory")]
+        output_directory: PathBuf,
+        resolution: u16,
+        fps: u8,
+        #[serde(rename = "delaySeconds")]
+        delay_seconds: u16,
+        #[serde(rename = "startAt")]
+        start_at: Option<u32>,
     },
     Analyze {
         #[serde(rename = "inputPath")]
@@ -155,6 +167,14 @@ enum ValidatedRequest {
     Download {
         youtube_url: String,
     },
+    DownloadPlaylist {
+        youtube_url: String,
+        output_directory: PathBuf,
+        resolution: u16,
+        fps: u8,
+        delay_seconds: u16,
+        start_at: u32,
+    },
     Analyze {
         input_path: PathBuf,
     },
@@ -197,6 +217,7 @@ impl ValidatedRequest {
     fn kind(&self) -> &'static str {
         match self {
             Self::Download { .. } => "download",
+            Self::DownloadPlaylist { .. } => "downloadPlaylist",
             Self::Analyze { .. } => "analyze",
             Self::Match { .. } => "match",
             Self::SeparateVocals { .. } => "separateVocals",
@@ -216,6 +237,19 @@ impl ValidatedRequest {
                 "youtubeUrl": youtube_url,
                 "jobRoot": job_root,
                 "libraryRoot": library_root,
+            }),
+            Self::DownloadPlaylist {
+                youtube_url, output_directory, resolution, fps, delay_seconds, start_at,
+            } => json!({
+                "protocolVersion": PROTOCOL_VERSION,
+                "action": "downloadPlaylist",
+                "youtubeUrl": youtube_url,
+                "jobRoot": job_root,
+                "outputDirectory": output_directory,
+                "resolution": resolution,
+                "fps": fps,
+                "delaySeconds": delay_seconds,
+                "startAt": start_at,
             }),
             Self::Analyze { input_path } => json!({
                 "protocolVersion": PROTOCOL_VERSION,
@@ -320,6 +354,37 @@ fn validate_start_request(
             }
             // The Python worker performs strict host/video-id/playlist/live validation.
             Ok(ValidatedRequest::Download { youtube_url })
+        }
+        SongPlayerStartRequest::DownloadPlaylist {
+            youtube_url,
+            output_directory,
+            resolution,
+            fps,
+            delay_seconds,
+            start_at,
+        } => {
+            if youtube_url.len() > 2_048
+                || !youtube_url.starts_with("https://")
+                || youtube_url.chars().any(char::is_control)
+                || !matches!(resolution, 240 | 360 | 480 | 720 | 1080 | 1440 | 2160)
+                || !matches!(fps, 24 | 25 | 30 | 48 | 50 | 60)
+                || delay_seconds > 300
+                || start_at == Some(0)
+                || !output_directory.is_absolute()
+                || !output_directory.is_dir()
+            {
+                return Err(SongPlayerError::InvalidRequest(
+                    "URL, impostazioni o cartella della playlist non validi".into(),
+                ));
+            }
+            Ok(ValidatedRequest::DownloadPlaylist {
+                youtube_url,
+                output_directory: fs::canonicalize(output_directory)?,
+                resolution,
+                fps,
+                delay_seconds,
+                start_at: start_at.unwrap_or(1),
+            })
         }
         SongPlayerStartRequest::Analyze { input_path } => Ok(ValidatedRequest::Analyze {
             input_path: validate_local_media(Path::new(&input_path))?,
@@ -1140,10 +1205,13 @@ fn terminate_worker(child: &mut Child) {
     let _ = child.kill();
 }
 
-pub fn shutdown(state: &SongPlayerState) {
+pub fn shutdown(state: &SongPlayerState, include_playlists: bool) {
     let pids = {
         let mut jobs = state.shared.jobs.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         jobs.values_mut().filter_map(|record| {
+            if !include_playlists && record.snapshot.kind == "downloadPlaylist" {
+                return None;
+            }
             record.cancel.store(true, Ordering::Release);
             if !record.snapshot.status.is_terminal() {
                 record.snapshot.status = SongPlayerJobStatus::Cancelled;
@@ -1306,7 +1374,7 @@ pub fn song_player_start_job(
     state: tauri::State<'_, SongPlayerState>,
     app: tauri::AppHandle,
 ) -> Result<SongPlayerJob, SongPlayerError> {
-    let validated = validate_start_request(request)?;
+    let mut validated = validate_start_request(request)?;
     if state.runtime_setup_active.load(Ordering::Acquire) {
         return Err(SongPlayerError::RuntimeUnavailable(
             "installazione automatica in corso".into(),
@@ -1325,11 +1393,28 @@ pub fn song_player_start_job(
     let (jobs_root, library_root) = app_storage_roots(&app)?;
     let job_id = next_job_id(&state.shared);
     let job_root = direct_child_directory(&jobs_root, &job_id)?;
+    let playlist_output = if let ValidatedRequest::DownloadPlaylist {
+        output_directory, ..
+    } = &mut validated
+    {
+        let output = output_directory.join(format!("YouTube-{}", &job_id[3..]));
+        if let Err(error) = fs::create_dir(&output) {
+            let _ = safe_remove_job_root(&jobs_root, &job_root, &job_id);
+            return Err(error.into());
+        }
+        *output_directory = output.clone();
+        Some(output)
+    } else {
+        None
+    };
     let payload = validated.worker_payload(&job_root, &library_root);
     let payload = serde_json::to_vec(&payload)
         .map_err(|error| SongPlayerError::InvalidRequest(error.to_string()))?;
     if payload.len() + 1 > MAX_REQUEST_BYTES {
         let _ = safe_remove_job_root(&jobs_root, &job_root, &job_id);
+        if let Some(output) = playlist_output {
+            let _ = fs::remove_dir(output);
+        }
         return Err(SongPlayerError::InvalidRequest(
             "payload worker troppo grande".into(),
         ));
@@ -1365,6 +1450,9 @@ pub fn song_player_start_job(
         {
             drop(jobs);
             let _ = safe_remove_job_root(&jobs_root, &job_root, &job_id);
+            if let Some(output) = playlist_output {
+                let _ = fs::remove_dir(output);
+            }
             return Err(SongPlayerError::ActiveJobLimit);
         }
         jobs.insert(
@@ -1380,7 +1468,15 @@ pub fn song_player_start_job(
         );
     }
     let shared = Arc::clone(&state.shared);
-    thread::spawn(move || run_job(shared, job_id, cancel, python, worker, payload, job_root));
+    thread::spawn(move || {
+        run_job(shared, job_id, cancel, python, worker, payload, job_root);
+        if let Some(output) = playlist_output {
+            if !output.is_symlink() {
+                let _ = fs::remove_file(output.join(".incomplete.mp4"));
+                let _ = fs::remove_dir(output);
+            }
+        }
+    });
     Ok(snapshot)
 }
 
@@ -1673,16 +1769,37 @@ fn run_job(
         cleanup_staging(&job_root);
         return;
     }
-    let transcription = serde_json::from_slice::<Value>(&payload)
-        .ok().and_then(|value| value.get("action").and_then(Value::as_str).map(|action| action == "transcribeWords"))
-        .unwrap_or(false);
+    let action = serde_json::from_slice::<Value>(&payload).unwrap_or(Value::Null);
+    let action = action.get("action").and_then(Value::as_str);
+    let transcription = action == Some("transcribeWords");
+    let playlist = action == Some("downloadPlaylist");
     payload.push(b'\n');
     let mut command = Command::new(python);
+    if playlist {
+        command.args(["-X", "utf8"]);
+    }
     command
         .arg(worker)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if playlist {
+        if let Some(ffmpeg) = crate::find_tool("ffmpeg") {
+            command.env("MLSM_PLAYLIST_FFMPEG", ffmpeg);
+        }
+        let node = crate::find_tool("node").or_else(|| {
+            if cfg!(windows) {
+                return std::env::var_os("ProgramFiles")
+                    .map(|path| PathBuf::from(path).join("nodejs/node.exe"))
+                    .filter(|path| path.is_file());
+            }
+            ["/opt/homebrew/opt/node@22/bin/node", "/usr/local/opt/node@22/bin/node"]
+                .into_iter().map(PathBuf::from).find(|path| path.is_file())
+        });
+        if let Some(node) = node {
+            command.env("MLSM_PLAYLIST_NODE", node);
+        }
+    }
     configure_worker_command(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -1778,8 +1895,8 @@ fn run_job(
             let status = child.wait().ok();
             break status;
         }
-        // Long transcriptions may continue while the worker makes progress.
-        let timed_out = if transcription { last_activity.elapsed() > MAX_JOB_RUNTIME } else { started.elapsed() > MAX_JOB_RUNTIME };
+        // Long transcriptions and playlists may continue while making progress.
+        let timed_out = if transcription || playlist { last_activity.elapsed() > MAX_JOB_RUNTIME } else { started.elapsed() > MAX_JOB_RUNTIME };
         if timed_out {
             protocol_error = Some("Il job ha superato il limite di esecuzione".into());
             terminate_worker(&mut child);

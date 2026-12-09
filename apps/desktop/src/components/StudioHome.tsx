@@ -2,10 +2,10 @@ import { formatText } from "../video-format/copy";
 import { DiscordLink } from "./DiscordLink";
 import { SettingsButton } from "./StudioSettings";
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { animationCategories, getAnimationMode, type AnimationCategoryId } from "../services/animation-modes";
+import { animationCategories, getAnimationMode } from "../services/animation-modes";
 import { uiCopy, useUiPreferences } from "../services/ui-preferences";
 import { useProjectStore } from "../store/project-store";
-import { AreaIcon } from "./StudioIcons";
+import { AreaIcon, SocialIcon } from "./StudioIcons";
 import { AreaArtwork } from "./AreaArtwork";
 import { SupportArtistButton } from "./ArtistSupport";
 import { MemoryButton } from "./MemoryStudio";
@@ -21,7 +21,7 @@ const areaCopyKeys = {
   audio: { label: "audio", description: "audioDescription" }
 } as const;
 
-export type StudioAreaDestination = AnimationCategoryId | "autopost" | "stickman" | "reports" | "postit" | "streamer" | "documentation" | "videoFormat" | "threeD";
+export type StudioAreaDestination = StudioTaskArea;
 
 export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioAreaDestination) => void }) {
   const { language, theme, setLanguage, setTheme } = useUiPreferences(); const copy = uiCopy[language]; const setAnimationMode = useProjectStore((state) => state.setAnimationMode);
@@ -60,7 +60,7 @@ export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioArea
   }, [sortByUsage, tasks]);
   const enter = (categoryId: StudioAreaDestination) => {
     resetWorkspaceForAreaEntry();
-    if (categoryId === "autopost" || categoryId === "stickman" || categoryId === "reports" || categoryId === "postit" || categoryId === "streamer" || categoryId === "documentation" || categoryId === "videoFormat" || categoryId === "threeD") { onEnterArea(categoryId); return; }
+    if (categoryId === "autopost" || categoryId === "stickman" || categoryId === "reports" || categoryId === "postit" || categoryId === "streamer" || categoryId === "documentation" || categoryId === "videoFormat" || categoryId === "threeD" || categoryId === "youtubePlaylist") { onEnterArea(categoryId); return; }
     const category = animationCategories.find((item) => item.id === categoryId) ?? animationCategories[0]!;
     const firstMode = getAnimationMode(category.groups[0]!.modeIds[0]!);
     setAnimationMode(firstMode.id, [...firstMode.defaultBaseObjectTypes]); onEnterArea(category.id);
@@ -142,6 +142,11 @@ export function StudioHome({ onEnterArea }: { onEnterArea: (category: StudioArea
           <span className="studio-area-card__icon"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="m32 7 22 13v24L32 57 10 44V20L32 7Zm0 26 22-13M32 33 10 20m22 13v24"/></svg></span>
           <span className="studio-area-card__art" aria-hidden="true"><svg viewBox="0 0 560 300"><g stroke="var(--accent-strong)" strokeWidth="3" strokeLinejoin="round"><path d="m278 32 142 62-16 114-126 61-126-61-16-114Z" fill="var(--accent-soft)"/><path d="m278 32 0 108 142-46M136 94l142 46 126 68M152 208l126-68v129M136 94l142 175M420 94 278 269M152 208h252" fill="none"/></g></svg></span>
           <span className="studio-area-card__copy"><strong>3D Model</strong><em>{language === "it" ? "Genera e ottimizza modelli 3D da immagini, in locale." : "Generate and optimize 3D models from images, locally."}</em></span>
+          <span className="studio-area-card__action">{copy.enterArea}<b>↗</b></span>
+        </button>,
+        <button key="youtubePlaylist" className="studio-area-card area-videoEditor" type="button" onClick={() => enter("youtubePlaylist")}>
+          <span className="studio-area-card__icon"><SocialIcon kind="youtube" /></span>
+          <span className="studio-area-card__copy"><strong>YouTube Playlist</strong><em>{language === "it" ? "Scarica i video in MP4 e scegli risoluzione e frame rate." : "Download videos as MP4 files and choose the resolution and frame rate."}</em></span>
           <span className="studio-area-card__action">{copy.enterArea}<b>↗</b></span>
         </button>,
         <button key="documentation" className="studio-area-card area-documentation" style={{ "--area-index": animationCategories.length + 5 } as CSSProperties} type="button" onClick={() => enter("documentation")}>

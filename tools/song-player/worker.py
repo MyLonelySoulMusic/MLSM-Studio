@@ -11,6 +11,8 @@ import signal
 import shutil
 import subprocess
 import sys
+import time
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -36,10 +38,15 @@ MAX_REQUEST_BYTES = 64 * 1024
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 MAX_OUTPUT_BYTES = 1024 * 1024 * 1024
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+PLAYLIST_ID = re.compile(r"^[A-Za-z0-9_-]{2,128}$")
+PLAYLIST_RESOLUTIONS = {240, 360, 480, 720, 1080, 1440, 2160}
+PLAYLIST_FRAME_RATES = {24, 25, 30, 48, 50, 60}
+PLAYLIST_RATE_LIMIT = re.compile(r"\bHTTP(?: Error| status(?: code)?)?\s*[:=]?\s*429\b|Too Many Requests", re.I)
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 ALLOWED_REQUEST_KEYS = {
     "capabilities": {"protocolVersion", "action"},
     "download": {"protocolVersion", "action", "youtubeUrl", "jobRoot", "libraryRoot"},
+    "downloadPlaylist": {"protocolVersion", "action", "youtubeUrl", "jobRoot", "outputDirectory", "resolution", "fps", "delaySeconds", "awaitDelivery", "startAt"},
     "analyze": {"protocolVersion", "action", "inputPath", "jobRoot"},
     "match": {"protocolVersion", "action", "referencePath", "targetPath", "jobRoot"},
     "separateVocals": {"protocolVersion", "action", "inputPath", "jobRoot", "startSeconds", "endSeconds"},
@@ -236,6 +243,14 @@ class _QuietYdlLogger:
         return None
 
 
+class _PlaylistLogger(_QuietYdlLogger):
+    def warning(self, message: str) -> None:
+        if PLAYLIST_RATE_LIMIT.search(message):
+            raise WorkerError("playlist_rate_limit", message)
+
+    error = warning
+
+
 def _handle_signal(_signum: int, _frame: Any) -> None:
     # Keep this handler tiny: the audio-analysis registry terminates every
     # currently tracked ffmpeg/ffprobe child before the worker exits through
@@ -393,6 +408,173 @@ def download(request: dict[str, Any]) -> dict[str, Any]:
     if isinstance(provider_title, str) and provider_title.strip():
         result["title"] = provider_title.strip()[:512]
     return result
+
+
+def canonical_playlist_url(value: Any) -> str:
+    if isinstance(value, str) and len(value) <= 2048 and not any(ord(char) < 32 for char in value):
+        try:
+            url = urlsplit(value)
+            host = url.hostname
+            valid_path = (
+                host in YOUTUBE_HOSTS and (url.path in {"/playlist", "/watch"} or url.path.startswith("/shorts/"))
+                or host == "youtu.be" and VIDEO_ID.fullmatch(url.path.lstrip("/"))
+            )
+            ids = parse_qs(url.query, keep_blank_values=True).get("list", [])
+            if (url.scheme == "https" and url.username is None and url.password is None
+                    and url.port in (None, 443) and valid_path
+                    and len(ids) == 1 and PLAYLIST_ID.fullmatch(ids[0])):
+                return f"https://www.youtube.com/playlist?list={ids[0]}"
+        except ValueError:
+            pass
+    raise WorkerError("invalid_playlist_url", "Inserisci il link HTTPS di una playlist YouTube")
+
+
+def playlist_output_name(index: int, title: str, video_id: str) -> str:
+    title = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "_", title)
+    title = title.encode("utf-8", errors="ignore")[:140].decode("utf-8", errors="ignore").strip(" .")
+    return f"{index:04d} - {title or video_id} [{video_id}].mp4"
+
+
+def convert_playlist_video(ffmpeg: str, source: Path, output: Path, resolution: int, fps: int) -> None:
+    # Keep the display aspect ratio for both landscape and portrait video.
+    scale = (
+        f"scale=w='if(gte(dar,1),2*round({resolution}*dar/2),{resolution})'"
+        f":h='if(gte(dar,1),{resolution},2*round({resolution}/dar/2))'"
+    )
+    converted = run_process([
+        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", str(source),
+        "-map", "0:V:0", "-map", "0:a:0?", "-vf", f"{scale},setsar=1,fps={fps}",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output),
+    ], timeout=2 * 60 * 60)
+    if converted.returncode != 0:
+        message = converted.stderr.decode(errors="replace").strip()
+        raise WorkerError("video_conversion_failed", message[-600:] or "Conversione MP4 non riuscita")
+
+
+def download_playlist(request: dict[str, Any]) -> dict[str, Any]:
+    url = canonical_playlist_url(request.get("youtubeUrl"))
+    resolution, fps, delay = (request.get(key) for key in ("resolution", "fps", "delaySeconds"))
+    await_delivery = request.get("awaitDelivery", False)
+    start_at = request.get("startAt", 1)
+    if (any(type(value) is not int for value in (resolution, fps, delay, start_at))
+            or resolution not in PLAYLIST_RESOLUTIONS or fps not in PLAYLIST_FRAME_RATES
+            or not 0 <= delay <= 300 or start_at < 1 or not isinstance(await_delivery, bool)):
+        raise WorkerError("invalid_playlist_settings", "Risoluzione, FPS o pausa non validi")
+    job_root = _validate_root(request.get("jobRoot"), "Job root")
+    destination = _validate_root(request.get("outputDirectory"), "Destinazione")
+    staging = _confined_child(job_root, "staging")
+    ffmpeg = os.environ.get("MLSM_PLAYLIST_FFMPEG") or resolve_tool("ffmpeg")
+    yt_dlp = _load_yt_dlp()
+    if not find_spec("yt_dlp_ejs"):
+        raise WorkerError("playlist_runtime_unavailable", "Aggiorna il runtime Song Player per installare yt-dlp-ejs")
+    node = os.environ.get("MLSM_PLAYLIST_NODE") or shutil.which("node")
+    if not node:
+        raise WorkerError("playlist_runtime_unavailable", "Node.js non disponibile")
+    options = {
+        "allowed_extractors": ["youtube", "youtube:tab", "youtube:playlist"],
+        "ffmpeg_location": ffmpeg,
+        "js_runtimes": {"node": {"path": node}},
+        "quiet": True,
+        "logger": _PlaylistLogger(),
+        "socket_timeout": 30,
+        "retries": 0,
+        "fragment_retries": 0,
+        "extractor_retries": 0,
+        "skip_unavailable_fragments": False,
+    }
+
+    def check_cancelled() -> None:
+        if cancellation_requested():
+            raise ProcessCancelled()
+
+    def stop_live(info: dict[str, Any], *, incomplete: bool = False) -> str | None:
+        if info.get("is_live") or info.get("live_status") in {"is_live", "is_upcoming"}:
+            return "Live or upcoming video"
+        return None
+
+    progress(0, "YouTube")
+    try:
+        with yt_dlp.YoutubeDL({**options, "extract_flat": "in_playlist"}) as downloader:
+            playlist = downloader.extract_info(url, download=False)
+            entries = list(playlist.get("entries") or []) if isinstance(playlist, dict) else []
+    except (WorkerError, yt_dlp.utils.DownloadError) as error:
+        if PLAYLIST_RATE_LIMIT.search(str(error)):
+            return {"saved": 0, "failed": 0, "total": 0, "failures": [], "rateLimited": True}
+        raise WorkerError("playlist_unavailable", str(error)[:600]) from error
+    if not entries:
+        raise WorkerError("empty_playlist", "La playlist non contiene video disponibili")
+    if start_at > len(entries):
+        raise WorkerError("invalid_playlist_position", f"La playlist contiene {len(entries)} video")
+    check_cancelled()
+    total_to_download = len(entries) - start_at + 1
+    failures: list[dict[str, Any]] = []
+    saved = failed = 0
+    rate_limited = False
+    for index, entry in enumerate(entries[start_at - 1:], start=start_at):
+        check_cancelled()
+        entry = entry if isinstance(entry, dict) else {}
+        video_id = entry.get("id")
+        title = entry.get("title") or video_id or f"#{index}"
+        start = (index - start_at) / total_to_download
+        progress(start, f"{index}/{len(entries)} · {title}")
+        item_root = staging / "video"
+        item_root.mkdir()
+        converted = destination / ".incomplete.mp4"
+        try:
+            if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
+                raise WorkerError("unavailable_video", "Video unavailable")
+            with yt_dlp.YoutubeDL({
+                **options,
+                "format": "bv*+ba/b",
+                "format_sort": [f"res:{resolution}", f"fps:{fps}"],
+                "merge_output_format": "mkv",
+                "noplaylist": True,
+                "outtmpl": str(item_root).replace("%", "%%") + "/source.%(ext)s",
+                "match_filter": stop_live,
+                "progress_hooks": [lambda _: check_cancelled()],
+            }) as downloader:
+                info = downloader.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+                if not info or info.get("id") != video_id or stop_live(info):
+                    raise WorkerError("unavailable_video", "Video unavailable or live")
+                source = Path(downloader.prepare_filename(info))
+            if source.is_symlink() or source.resolve().parent != item_root or not source.is_file():
+                raise WorkerError("missing_video", "Downloaded video file unavailable")
+            progress(start + 0.65 / total_to_download, f"MP4 · {index}/{len(entries)} · {title}")
+            convert_playlist_video(ffmpeg, source, converted, resolution, fps)
+            check_cancelled()
+            name = playlist_output_name(index, str(title), video_id)
+            # Publish the MP4 only after conversion completes.
+            published = destination / name
+            converted.rename(published)
+            saved += 1
+            if await_delivery:
+                # The launcher removes its copy after the browser finishes writing the MP4.
+                while published.exists():
+                    check_cancelled()
+                    time.sleep(0.25)
+        except (WorkerError, yt_dlp.utils.DownloadError, subprocess.TimeoutExpired) as error:
+            check_cancelled()
+            failed += 1
+            if len(failures) < 100:
+                failures.append({"index": index, "title": str(title)[:180], "error": str(error)[:350]})
+            rate_limited = bool(PLAYLIST_RATE_LIMIT.search(str(error)))
+        finally:
+            converted.unlink(missing_ok=True)
+            shutil.rmtree(item_root)
+        if rate_limited:
+            break
+        if index < len(entries) and delay:
+            progress((index - start_at + 1) / total_to_download, f"{index}/{len(entries)} · {delay} s")
+            deadline = time.monotonic() + delay
+            while (remaining := deadline - time.monotonic()) > 0:
+                check_cancelled()
+                time.sleep(min(0.25, remaining))
+    return {
+        "saved": saved, "failed": failed, "total": total_to_download,
+        "failures": failures, "rateLimited": rate_limited,
+        "outputDirectory": str(destination),
+    }
 
 
 def capabilities() -> dict[str, Any]:
@@ -1393,6 +1575,11 @@ def dispatch(request: Any) -> dict[str, Any]:
     if action == "download":
         try:
             return download(request)
+        finally:
+            _cleanup_staging(request)
+    if action == "downloadPlaylist":
+        try:
+            return download_playlist(request)
         finally:
             _cleanup_staging(request)
     if action == "analyze":

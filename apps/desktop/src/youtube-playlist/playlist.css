@@ -1,0 +1,62 @@
+.playlist-workspace__topbar {
+  border-bottom: 1px solid var(--line);
+  padding: 16px clamp(20px, 5vw, 56px);
+  background: var(--panel);
+}
+
+.playlist-workspace__content {
+  width: min(760px, calc(100% - 40px));
+  margin: clamp(24px, 6vw, 72px) auto;
+  display: grid;
+  gap: 20px;
+}
+
+.playlist-workspace__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.playlist-workspace__heading h1 { margin: 0 0 8px; font-size: clamp(28px, 5vw, 44px); letter-spacing: -.045em; }
+.playlist-workspace__heading p { color: var(--muted); }
+.playlist-workspace p { margin: 0; }
+.playlist-workspace__panel {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: clamp(16px, 4vw, 28px);
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.playlist-workspace__panel label {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.playlist-workspace__panel :is(input, select) { width: 100%; min-width: 0; min-height: 40px; }
+.playlist-workspace__options { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.playlist-workspace__actions, .playlist-workspace__destination { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.playlist-workspace__hint, .playlist-workspace__path { color: var(--muted); font-size: .9rem; }
+.playlist-workspace__error { color: var(--danger, var(--ink)); }
+.playlist-workspace__primary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--accent-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--accent-soft);
+  font-weight: 650;
+  text-decoration: none;
+}
+.playlist-workspace progress { width: 100%; accent-color: var(--accent-strong); }
+.playlist-workspace summary { cursor: pointer; }
+.playlist-workspace details ul { max-height: 280px; overflow: auto; padding-left: 24px; }
+.playlist-workspace details li + li { margin-top: 10px; }
